@@ -196,5 +196,23 @@
     "cat": "ui",
     "file": "docs/specs/personalized-rss-and-advanced-playback.md",
     "summary": "No-API-Key architecture using public YouTube RSS feeds, client-side profile scoring/filtering, right-side feed tray, multi-window popouts, URL transfer, and live reservation."
+  },
+  {
+    "id": "SP-025",
+    "title": "Personalized Multi-Home Dashboard and Blend Recommendation",
+    "status": "planned",
+    "pct": 0,
+    "cat": "ui",
+    "file": "docs/specs/personalized-home-dashboard.md",
+    "summary": "Multi-profile persona switching, No-API-Key public RSS candidate pooling, client-side impression/engagement scoring, golden ratio blend recommendation, and batch grid play."
+  },
+  {
+    "id": "SP-026",
+    "title": "Advanced Multi-View Bundling, Live State Resolution, and Channel Onboarding",
+    "status": "planned",
+    "pct": 0,
+    "cat": "ui",
+    "file": "docs/specs/advanced-home-enhancements.md",
+    "summary": "Multi-view bundle recommendation for simultaneous grid play, No-API-Key live streaming state resolution with reservation countdowns, and Google Takeout/OPML channel onboarding."
   }
 ]

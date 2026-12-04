@@ -1,6 +1,6 @@
 # Runtime State
 
-Last reviewed: 2026-11-04 (JST, SP-024 Phase 1 feed foundation)
+Last reviewed: 2026-11-04 (JST, SP-025 Personalized Multi-Home Dashboard specification & SP-026 Advanced Home Enhancements proposal)
 
 ## Current Position
 
@@ -10,9 +10,9 @@ Last reviewed: 2026-11-04 (JST, SP-024 Phase 1 feed foundation)
 - active delivery branch: `codex/workflow-handoff`, tracking the canonical GitHub remote named `github` on this workstation. Resolve remotes by URL on other machines. Local `origin` is the legacy GitLab mirror and is not the parity source.
 - verified delivery code: `3cdd3a7` (queue/header pointer repair); prior playback/search delivery is `148b541`. The code repair was pushed to the canonical tracking branch before this documentation closeout. Draft PR #23 remains the delivery PR; no main merge was performed.
 - active artifact: Web App (`index.html`, `scripts/`, `styles/`) and the rebuilt local Windows package.
-- active slice / phase: SP-024 Phase 2 and full-screen feed delivered; remaining scope and limits are in the SP-024 spec.
+- active slice / phase: Specification and detailed development roadmap for Personalized Multi-Home Dashboard (SP-025) and Advanced Home Enhancements (SP-026) complete. SP-026 covers Multi-View Bundle Recommendation (automatic grouping for simultaneous multi-angle playback), No-API-Key Live State Resolution (thumbnail HEAD & OEmbed probing with countdown timer), and Channel Onboarding (Google Takeout CSV / OPML import with automatic profile tagging).
 - Recordinator integration: Task `6e95c9d1-a5b9-57d2-8843-8cd525d78e6a` and Proposal `16db43ae-c73d-5cb0-adae-f1c7ba8c5a61` (content revision `01M6DQW5W7Z2RYMAFNR3MHKZ9H`) registered on canonical storage (`S:\マイドライブ\Recordinator-canonical\records`), accessible across Planner007 and Thank machines.
-- current authorization (verbatim): 「ここまでの更新と分析および策定についてまとめて、Thank端末で開発継続できるようPushしてください。Recordinatorタスクも共有したいです。」「分析提案も全て共有してください。」
+- current authorization (verbatim): 「上記についても詳しく資料にまとめて、提案として登録してください。」
 
 ## Authorized Work and Delivery
 
