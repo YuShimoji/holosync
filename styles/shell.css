@@ -1,0 +1,683 @@
+/* App shell: sidebar, command bar, menus, edge reveal, window chrome, diagnostics. */
+
+body {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  grid-template-rows: 100%;
+  height: 100vh;
+  overflow: hidden;
+  transition: grid-template-columns var(--sidebar-transition);
+}
+body.sidebar-collapsed {
+  grid-template-columns: var(--sidebar-collapsed-width) minmax(0, 1fr);
+}
+body.immersive-mode {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+/* Hold the empty state back until the stored session has been read. */
+body.app-booting .stage-empty {
+  display: none;
+}
+
+/* ── Sidebar ─────────────────────────────────────────── */
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  width: var(--sidebar-width);
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  overflow: hidden;
+  transition:
+    width var(--sidebar-transition),
+    opacity var(--sidebar-transition),
+    visibility 0s;
+}
+/* Children keep their width so the panel slides instead of reflowing. */
+.sidebar > * {
+  min-width: calc(var(--sidebar-width) - 1px);
+}
+body.sidebar-collapsed .sidebar,
+body.immersive-mode .sidebar {
+  width: 0;
+  opacity: 0;
+  pointer-events: none;
+  border-right: 0;
+  visibility: hidden;
+  transition:
+    width var(--sidebar-transition),
+    opacity var(--sidebar-transition),
+    visibility 0s linear 200ms;
+}
+
+.sb-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: var(--toolbar-height);
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+.brand-mark {
+  display: inline-flex;
+  color: var(--accent);
+}
+.brand-name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+[data-theme='dark'] .theme-icon-dark,
+[data-theme='light'] .theme-icon-light {
+  display: none;
+}
+
+.composer-slot:empty {
+  display: none;
+}
+#composerHome {
+  flex: none;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+/* The composer lives on the stage while there are no videos. */
+#composerHome:not(:has(.composer)) {
+  display: none;
+}
+
+.sb-tabs {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+}
+.sb-tab {
+  flex: 1;
+  height: 36px;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  font-size: var(--text-md);
+  color: var(--text-2);
+  transition:
+    color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+.sb-tab:hover {
+  color: var(--text);
+}
+.sb-tab[aria-selected='true'] {
+  color: var(--text);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+.sb-tab:focus-visible {
+  outline-offset: -2px;
+}
+.sb-panels {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.sb-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 14px 12px 20px;
+}
+
+/* While candidates are listed, they take the whole panel height. */
+.sidebar:has(#composerHome .url-preview-list:not(:empty)) .sb-tabs,
+.sidebar:has(#composerHome .url-preview-list:not(:empty)) .sb-panels {
+  display: none;
+}
+.sidebar:has(#composerHome .url-preview-list:not(:empty)) #composerHome {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-bottom: 0;
+}
+
+/* ── Content and command bar ─────────────────────────── */
+.content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  background: var(--stage-bg);
+}
+body.immersive-mode .content {
+  overflow: hidden;
+}
+
+.content-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: 4px 6px;
+  min-height: var(--toolbar-height);
+  padding: 5px 8px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  /* Menus open below the bar, so overflow must stay visible. */
+  overflow: visible;
+}
+body.toolbar-collapsed .content-toolbar,
+body.immersive-mode .content-toolbar {
+  display: none;
+}
+.content-toolbar > * {
+  flex-shrink: 0;
+}
+
+.cmd-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.cmd-seek {
+  flex: 1 1 200px;
+  min-width: 160px;
+  max-width: 520px;
+  gap: 8px;
+  padding: 0 4px;
+}
+.cmd-seek input[type='range'] {
+  flex: 1;
+  min-width: 0;
+}
+.seek-time {
+  min-width: 34px;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.cmd-volume {
+  width: 64px;
+  margin: 0 2px;
+}
+.cmd-volume-val {
+  width: 22px;
+  text-align: right;
+  color: var(--text-3);
+}
+.cmd-spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.cmd-play.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.cmd-play.active:hover:not(:disabled) {
+  background: var(--accent-hover);
+  color: var(--accent-ink);
+}
+.layout-controls {
+  gap: 4px;
+}
+.layout-select {
+  height: var(--control-h);
+  max-width: 116px;
+  padding: 0 6px;
+  font-size: var(--text-sm);
+}
+.cmd-feed {
+  padding: 0 10px;
+}
+body.feed-open .cmd-feed {
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+body.quick-fit-mode #quickFitBtn {
+  color: var(--accent);
+}
+
+/* Sync status chip: the one always-visible readout of sync health. */
+.sync-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  transition:
+    border-color var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    background var(--dur) var(--ease);
+}
+.sync-chip:hover,
+.sync-chip[aria-expanded='true'] {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.sync-chip-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.sync-chip[data-state='ok'] {
+  color: var(--accent);
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+.sync-chip[data-state='ok'] .sync-chip-dot {
+  background: var(--accent);
+}
+.sync-chip[data-state='warn'] {
+  color: var(--warn);
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+.sync-chip[data-state='warn'] .sync-chip-dot {
+  background: var(--warn);
+}
+.sync-chip[data-state='bad'] {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+.sync-chip[data-state='bad'] .sync-chip-dot {
+  background: var(--danger);
+}
+
+/* ── Menus (details popovers) ────────────────────────── */
+.cmd-menu {
+  position: relative;
+}
+.cmd-menu > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.cmd-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.cmd-menu[open] > summary {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.menu-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 248px;
+  padding: 6px;
+  background: var(--popover);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+  animation: fadeIn var(--dur) var(--ease);
+}
+.menu-pop-right {
+  left: auto;
+  right: 0;
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-md);
+  text-align: left;
+  color: var(--text);
+}
+.menu-item:hover {
+  background: var(--surface-3);
+}
+.menu-item.success {
+  color: var(--accent);
+}
+.menu-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 34px;
+  padding: 2px 10px;
+  font-size: var(--text-md);
+  color: var(--text-2);
+}
+.menu-field select {
+  min-width: 124px;
+}
+.gap-slider {
+  flex: 1;
+  min-width: 80px;
+}
+.gap-readout {
+  min-width: 36px;
+  text-align: right;
+  color: var(--text-3);
+}
+
+/* ── Window controls (frameless) ─────────────────────── */
+.window-controls {
+  display: flex;
+  align-items: center;
+  margin-left: 2px;
+}
+.window-control-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+}
+.window-control-btn:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.window-control-btn.danger:hover {
+  background: var(--danger-fill);
+  color: #fff;
+}
+
+/* ── Edge reveal ─────────────────────────────────────── */
+.edge-reveal {
+  position: absolute;
+  z-index: 140;
+  padding: 6px 12px;
+  border: 1px solid var(--overlay-line);
+  background: var(--overlay-bg-strong);
+  color: var(--overlay-text-2);
+  font-size: var(--text-xs);
+  line-height: 1;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease,
+    color 160ms ease;
+}
+.edge-reveal:hover {
+  color: var(--overlay-text);
+}
+.edge-reveal-top {
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -8px);
+  border-top: 0;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+.edge-reveal-left {
+  top: 50%;
+  left: 0;
+  transform: translate(-8px, -50%);
+  border-left: 0;
+  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+}
+body.toolbar-collapsed.edge-near-top .edge-reveal-top {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+}
+body.sidebar-collapsed.edge-near-left .edge-reveal-left {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(0, -50%);
+}
+body.immersive-mode .edge-reveal {
+  display: none !important;
+}
+@media (hover: none) {
+  body.toolbar-collapsed .edge-reveal-top,
+  body.sidebar-collapsed .edge-reveal-left {
+    opacity: 0.6;
+    pointer-events: auto;
+    transform: none;
+  }
+  body.sidebar-collapsed .edge-reveal-left {
+    transform: translateY(-50%);
+  }
+  body.toolbar-collapsed .edge-reveal-top {
+    transform: translateX(-50%);
+  }
+}
+
+/* ── Frameless window ────────────────────────────────── */
+/* The bar itself drags the window; every control inside must stay clickable. */
+body.frameless-mode .content-toolbar {
+  -webkit-app-region: drag;
+}
+body.frameless-mode .content-toolbar button,
+body.frameless-mode .content-toolbar input,
+body.frameless-mode .content-toolbar select,
+body.frameless-mode .content-toolbar summary,
+body.frameless-mode .content-toolbar details,
+body.frameless-mode .content-toolbar .menu-pop,
+body.frameless-mode .content-toolbar .cmd-seek {
+  -webkit-app-region: no-drag;
+}
+/* .grid is intentionally not a drag region: Chromium does not reliably keep
+   scrollbars usable inside one. Dragging is limited to the bar's empty area,
+   the explicit handle below and Alt+drag. */
+body.frameless-mode .sidebar,
+body.frameless-mode .grid,
+body.frameless-mode .tile,
+body.frameless-mode .cell-overlay-container,
+body.frameless-mode .feed-tray {
+  -webkit-app-region: no-drag;
+}
+.frameless-drag-handle {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 180;
+  display: none;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--overlay-line);
+  border-radius: var(--radius-pill);
+  background: var(--overlay-bg-strong);
+  color: var(--overlay-text-2);
+  font-size: var(--text-xs);
+  cursor: move;
+  user-select: none;
+  pointer-events: none;
+}
+body.frameless-mode.toolbar-collapsed .frameless-drag-handle {
+  display: inline-flex;
+  -webkit-app-region: drag;
+  pointer-events: auto;
+}
+.drag-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 200;
+  cursor: move;
+  background: transparent;
+}
+body.frameless-mode.drag-mode .drag-overlay {
+  display: block !important;
+  -webkit-app-region: drag;
+}
+body.frameless-mode.drag-mode .tile iframe {
+  pointer-events: none;
+}
+
+/* ── Drop hint ───────────────────────────────────────── */
+.drop-zone-hint {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  z-index: 150;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  border: 1.5px dashed var(--on-video-accent);
+  border-radius: var(--radius-pill);
+  background: var(--overlay-bg-strong);
+  color: var(--on-video-accent);
+  font-size: var(--text-md);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: fadeIn var(--dur) var(--ease);
+}
+
+/* ── Diagnostics panel ───────────────────────────────── */
+.debug-panel {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  max-height: 42vh;
+  overflow: hidden;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+}
+.debug-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.debug-header h3 {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+.debug-content {
+  flex: 1;
+  padding: 12px 14px;
+  overflow: auto;
+  font-size: var(--text-sm);
+}
+.debug-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-xs);
+}
+.debug-table th,
+.debug-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+.debug-table th {
+  position: sticky;
+  top: -12px;
+  background: var(--surface);
+  color: var(--text-3);
+  font-weight: 600;
+}
+.debug-table td {
+  font-family: var(--font-mono);
+  color: var(--text-2);
+}
+.health-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.health-dot[data-health='ok'] {
+  background: var(--ok);
+}
+.health-dot[data-health='warn'] {
+  background: var(--warn);
+}
+.health-dot[data-health='bad'] {
+  background: var(--danger);
+}
+.health-summary,
+.probe-summary {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.probe-summary[data-probe-enabled='true'] {
+  border-color: var(--accent-line);
+}
+.health-indicator,
+.probe-heading {
+  font-size: var(--text-md);
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+.health-indicator[data-health='ok'] {
+  color: var(--ok);
+}
+.health-indicator[data-health='warn'] {
+  color: var(--warn);
+}
+.health-indicator[data-health='bad'] {
+  color: var(--danger);
+}
+.health-metrics,
+.probe-metrics {
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+.probe-metrics {
+  margin-bottom: 8px;
+}
+.probe-table {
+  table-layout: fixed;
+}
+.probe-table th:first-child,
+.probe-table td:first-child {
+  width: 64px;
+}
+.probe-table th:nth-child(2),
+.probe-table td:nth-child(2) {
+  width: 130px;
+}
+.probe-table td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Narrow windows: the sidebar floats over the stage ── */
+@media (max-width: 760px) {
+  body,
+  body.sidebar-collapsed {
+    grid-template-columns: 0 minmax(0, 1fr);
+  }
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 400;
+    max-width: 92vw;
+    box-shadow: var(--shadow-pop);
+  }
+  .cmd-volume,
+  .cmd-volume-val {
+    display: none;
+  }
+}

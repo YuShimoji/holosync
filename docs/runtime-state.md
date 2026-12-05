@@ -1,18 +1,20 @@
 # Runtime State
 
-Last reviewed: 2026-11-04 (JST, SP-025 Personalized Multi-Home Dashboard specification & SP-026 Advanced Home Enhancements proposal)
+Last reviewed: 2026-12-05 (JST, UI overhaul: Operator Desk design + F-04 unified add composer)
 
 ## Current Position
 
+- 2026-12-05 Planner007: UI overhaul delivered on `codex/workflow-handoff`. Design tokens split into `styles/tokens.css` / `shell.css` / `stage.css` etc. (old `styles/main.css` removed); dark default; SVG sprite icons via `scripts/icons.js`; tile top bar / control bar rebuilt with labels and aria state; sync health chip in the toolbar; toasts with undo replace alert/confirm; sidebar tabs (Library / Channel / Settings) replace accordions; F-04 done (SP-021 11/11). Playwright 47/47, eslint and prettier clean. Real YouTube search and human visual acceptance are not yet checked.
 - 2026-11-04 Planner007: SP-024 Phase 2 implemented: profile-specific feed sources, exclusions, ranking and local playback history; full-screen feed with selectable columns; guarded local HTTP and holosync URL transfer. Packaged app: real @YouTube feed, initial and running-instance URI, queue transfer and rejected foreign origin checked. Phase 3 and remaining integration are in the SP-024 spec.
 
 - project: HoloSync; canonical repository: `https://github.com/YuShimoji/holosync.git`; default branch: `main`.
 - active delivery branch: `codex/workflow-handoff`, tracking the canonical GitHub remote named `github` on this workstation. Resolve remotes by URL on other machines. Local `origin` is the legacy GitLab mirror and is not the parity source.
 - verified delivery code: `3cdd3a7` (queue/header pointer repair); prior playback/search delivery is `148b541`. The code repair was pushed to the canonical tracking branch before this documentation closeout. Draft PR #23 remains the delivery PR; no main merge was performed.
 - active artifact: Web App (`index.html`, `scripts/`, `styles/`) and the rebuilt local Windows package.
-- active slice / phase: Specification and detailed development roadmap for Personalized Multi-Home Dashboard (SP-025) and Advanced Home Enhancements (SP-026) complete. SP-026 covers Multi-View Bundle Recommendation (automatic grouping for simultaneous multi-angle playback), No-API-Key Live State Resolution (thumbnail HEAD & OEmbed probing with countdown timer), and Channel Onboarding (Google Takeout CSV / OPML import with automatic profile tagging).
+- active slice / phase: UI overhaul delivered (2026-12-05); next is human visual acceptance of the new UI, then SP-024 Phase 3. Earlier slice: specification and detailed development roadmap for Personalized Multi-Home Dashboard (SP-025) and Advanced Home Enhancements (SP-026) complete. SP-026 covers Multi-View Bundle Recommendation (automatic grouping for simultaneous multi-angle playback), No-API-Key Live State Resolution (thumbnail HEAD & OEmbed probing with countdown timer), and Channel Onboarding (Google Takeout CSV / OPML import with automatic profile tagging).
 - Recordinator integration: Task `6e95c9d1-a5b9-57d2-8843-8cd525d78e6a` and Proposal `16db43ae-c73d-5cb0-adae-f1c7ba8c5a61` (content revision `01M6DQW5W7Z2RYMAFNR3MHKZ9H`) registered on canonical storage (`S:\マイドライブ\Recordinator-canonical\records`), accessible across Planner007 and Thank machines.
-- current authorization (verbatim): 「上記についても詳しく資料にまとめて、提案として登録してください。」
+- UI overhaul Task: `07424229-8d67-5c27-836e-500dc1d54705` (project `p3d47111d2a`).
+- current authorization (verbatim): 「このツールのデザイン刷新や未整理・未実装の機能について徹底的に完成度を高めてください。UIなど結局実装しきれておらず、やりかけのままでポリッシュ不足が目立ちます。このツールについて推奨の設計で総改修してください。」 Out of scope: SP-024 Phase 3, SP-025/026, sync algorithm changes.
 
 ## Authorized Work and Delivery
 
@@ -69,7 +71,8 @@ The user's continuation instruction was: 「上記分析から推奨対応で進
   - Phase 1: feed foundation delivered on Planner007; Electron IPC `rss:fetch`, Atom parsing and the right-side feed tray. See SP-024 for remaining integration boundaries.
   - Phase 2: profile-specific local scoring, exclusions, feed grid and URL transfer implemented. See SP-024 for boundaries.
   - Phase 3: Satellite BrowserWindow popout management, master-satellite sync bridge, and live stream reservation with autoplay policy mitigation.
-- cross-port persistence and F-04 visual theme (Calm Utility / Operator Desk / Session Builder) remain open product choices; SP-024 proceeds on the recommended right-side tray structure without blocking on theme skin selection.
+- F-04 / visual direction decided 2026-12-05 (Operator Desk, unified composer; see SP-021). Cross-port persistence remains an open product choice.
+- E2E notes: storage writes are async (IndexedDB), so reload tests wait for the stored value; tests that reset state wait for `body:not(.app-booting)` so session restore cannot re-add tiles after the reset.
 - SP-007 channel search remains legacy-optional; SP-024 No-API-Key RSS feed replaces the mandatory API key requirement for regular usage.
 - dependency audit observed on 2026-11-02: 26 total (18 moderate, 8 high). No dependency upgrade was performed.
 - holds: YouTube OAuth/account history sync. Frozen without explicit re-approval: telemetry, plugins, PWA, full i18n, advanced audio DSP.

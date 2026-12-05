@@ -6,6 +6,7 @@
  */
 import { storageAdapter } from './storage.js';
 import { videos } from './state.js';
+import { setIcon, setLabel } from './icons.js';
 
 const gridEl = document.getElementById('grid');
 const fitModeBtn = document.getElementById('fitModeBtn');
@@ -86,40 +87,41 @@ function applyDynamicColumns() {
   }
 }
 
+/**
+ * Turn the "auto" layout's dynamic column fitting on or off.
+ * @param {boolean} enabled
+ */
+export function setAutoDynamicLayout(enabled) {
+  gridEl.classList.toggle('layout-auto-dynamic', enabled);
+  if (enabled) {
+    applyDynamicColumns();
+  } else {
+    gridEl.classList.remove('auto-fit-rows');
+    gridEl.style.removeProperty('--auto-cols');
+    gridEl.style.removeProperty('--auto-row-height');
+  }
+}
+
 // ── Cover Mode ─────────────────────────────────────────────
+// Contain shows the whole 16:9 frame; Cover crops it to fill cells that are not
+// 16:9 (constrained auto rows, focus mode). See .grid.fit-cover in stage.css.
 function setCoverMode(enabled) {
   fitState.coverMode = enabled;
   gridEl.classList.toggle('fit-cover', enabled);
   storageAdapter.setItem('fitCoverMode', enabled);
 
-  // Update icon: cover = fill icon, contain = grid icon
-  updateFitIcon();
+  setIcon(fitModeIcon, enabled ? 'cover' : 'contain');
   if (fitModeBtn) {
     fitModeBtn.classList.toggle('active', enabled);
-    fitModeBtn.title = enabled
-      ? 'フィットモード: 余白なし【Cover中】→ クリックで標準に戻す'
-      : 'フィットモード: 標準【Contain】→ クリックで余白なし（Cover）に切替';
+    fitModeBtn.setAttribute('aria-pressed', String(enabled));
+    setLabel(
+      fitModeBtn,
+      enabled
+        ? '表示: 余白なし（切り抜き）→ クリックで全体を表示'
+        : '表示: 全体を表示 → クリックで余白なし（切り抜き）'
+    );
   }
-
-  if (enabled) {
-    // In cover mode, use dynamic columns if auto layout
-    if (layoutSelect?.value === 'auto') {
-      applyDynamicColumns();
-    }
-  }
-}
-
-function updateFitIcon() {
-  if (!fitModeIcon) {
-    return;
-  }
-  if (fitState.coverMode) {
-    // Solid square — "filled"
-    fitModeIcon.innerHTML = `<rect x="3" y="3" width="18" height="18" rx="2" fill="currentColor"/>`;
-  } else {
-    // Grid lines — "grid/contain"
-    fitModeIcon.innerHTML = `<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>`;
-  }
+  applyDynamicColumns();
 }
 
 // ── Focus Mode (SP-021/F-02+F-11) ─────────────────────────────
@@ -293,12 +295,7 @@ export function toggleFocusMode(tileId) {
 }
 
 export function onVideosChanged() {
-  if (
-    !fitState.coverMode &&
-    (layoutSelect?.value === 'auto' || gridEl.classList.contains('layout-auto-dynamic'))
-  ) {
-    applyDynamicColumns();
-  }
+  applyDynamicColumns();
 }
 
 // ── Init ────────────────────────────────────────────────────
@@ -349,6 +346,8 @@ export function initFitMode(deps) {
   if (contentEl) {
     ro.observe(contentEl);
   }
+  // Re-fit when tiles are added or removed from any entry point.
+  new MutationObserver(() => applyDynamicColumns()).observe(gridEl, { childList: true });
 
   // Restore state
   (async () => {
@@ -360,19 +359,7 @@ export function initFitMode(deps) {
     storageAdapter.setItem('fitFullFit', null);
   })();
 
-  // Layout select changes — sync dynamic mode
-  layoutSelect?.addEventListener('change', (e) => {
-    if (e.target.value === 'auto') {
-      gridEl.classList.add('layout-auto-dynamic');
-      applyDynamicColumns();
-    } else {
-      gridEl.classList.remove('layout-auto-dynamic');
-      gridEl.classList.remove('auto-fit-rows');
-      gridEl.style.removeProperty('--auto-cols');
-      gridEl.style.removeProperty('--auto-row-height');
-    }
-  });
-
-  // Initialize fit icon
-  updateFitIcon();
+  // The layout select drives dynamic mode through layout.js; this covers the
+  // initial state before any stored layout is applied.
+  setAutoDynamicLayout((layoutSelect?.value || 'auto') === 'auto');
 }

@@ -48,10 +48,14 @@ import {
 import {
   initUI,
   syncEmbedSettingsUI,
-  initAccordions,
+  initSidebarTabs,
   setSidebarCollapsed,
   setToolbarCollapsed,
+  markStageReady,
+  focusComposer,
+  showToast,
 } from './ui.js';
+import { setIcon, setLabel } from './icons.js';
 import { initDebugPanel } from './debug.js';
 import { initElectron } from './electron.js';
 import {
@@ -206,12 +210,6 @@ function trackPlayerState(win, info) {
   updatePlayPauseIcon();
 }
 
-const ICON_PLAY = '<path d="M8 5v14l11-7z"/>';
-const ICON_PAUSE = '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>';
-const ICON_UNMUTED = '<path d="M3 9v6h4l5 5V4L7 9H3z"/>';
-const ICON_MUTED =
-  '<path d="M3 9v6h4l5 5V4L7 9H3z"/><line x1="23" y1="1" x2="1" y2="23" stroke="currentColor" stroke-width="2"/>';
-
 let isMuted = false;
 
 function updatePlayPauseIcon() {
@@ -219,15 +217,16 @@ function updatePlayPauseIcon() {
     const rec = playerStates.get(v.iframe?.contentWindow);
     return rec && rec.state === 1;
   });
-  playPauseIcon.innerHTML = anyPlaying ? ICON_PAUSE : ICON_PLAY;
+  setIcon(playPauseIcon, anyPlaying ? 'pause' : 'play');
   playPauseToggle.classList.toggle('active', anyPlaying);
-  playPauseToggle.title = anyPlaying ? '一時停止 (Space)' : '再生 (Space)';
+  setLabel(playPauseToggle, anyPlaying ? 'すべて一時停止 (Space)' : 'すべて再生 (Space)');
 }
 
 function updateMuteIcon() {
-  muteIcon.innerHTML = isMuted ? ICON_MUTED : ICON_UNMUTED;
+  setIcon(muteIcon, isMuted ? 'volume-off' : 'volume');
   muteToggle.classList.toggle('active', isMuted);
-  muteToggle.title = isMuted ? 'ミュート解除 (U)' : 'ミュート (M)';
+  muteToggle.setAttribute('aria-pressed', String(isMuted));
+  setLabel(muteToggle, isMuted ? 'ミュート解除 (U)' : 'すべてミュート (M)');
 }
 
 function playAll() {
@@ -330,12 +329,7 @@ volumeAll.addEventListener('input', (e) => {
 
 async function initializeApp() {
   try {
-    // Restore dark mode preference
-    const darkModeEnabled = await storageAdapter.getItem('darkMode');
-    if (darkModeEnabled === true) {
-      document.documentElement.setAttribute('data-theme', 'dark');
-    }
-
+    // Theme is restored by ui.js (and pre-applied in index.html to avoid a flash).
     const storedEmbedSettings = await storageAdapter.getItem('embedSettings');
     if (storedEmbedSettings) {
       state.embedSettings = sanitizeEmbedSettings(storedEmbedSettings);
@@ -525,20 +519,33 @@ async function initializeApp() {
 
 initShare();
 initSearch({ createTile, refreshDescriptions: refreshDescriptionsForAllTiles });
-initHistory({
-  createTile,
-  onSearchChannel: (channelName) => {
-    // Pre-fill unified input with channel name to trigger search
-    const urlAddInput = document.getElementById('urlAddInput');
-    if (urlAddInput) {
-      urlAddInput.value = channelName;
-      urlAddInput.focus();
-      urlAddInput.dispatchEvent(new Event('input', { bubbles: true }));
-    }
-  },
-});
+/** Put a query into the add composer and run its search. */
+function searchInComposer(query) {
+  const urlAddInput = document.getElementById('urlAddInput');
+  if (!urlAddInput || !query) {
+    return;
+  }
+  urlAddInput.value = query;
+  focusComposer();
+  urlAddInput.dispatchEvent(new Event('input', { bubbles: true }));
+}
+document.addEventListener('holosync:search', (e) => searchInComposer(e.detail?.query));
+
+initHistory({ createTile, onSearchChannel: searchInComposer });
+/**
+ * Append a video to a tile's queue: the given tile, else the audio master, else the first tile.
+ * @returns {boolean}
+ */
+function queueVideo(videoId, targetTileId = null) {
+  const target =
+    (targetTileId && videos.find((video) => video.tileId === targetTileId)) ||
+    videos.find((video) => video.tileId === state.audioFocusTileId) ||
+    videos[0];
+  return Boolean(target && appendToQueue(target, videoId));
+}
+
 initInput();
-initFeed({ createTile, hasVideo });
+initFeed({ createTile, hasVideo, queueVideo });
 initUI({ playAll, pauseAll, muteAll, unmuteAll });
 initDebugPanel();
 initLiveProbe();
@@ -546,20 +553,20 @@ initElectron();
 initTileObserver();
 initializeApp()
   .then(async () => {
+    markStageReady();
     if (!window.electronTransfer) {
       return;
     }
     const receive = (transfer) => {
       if (transfer.action === 'queue') {
-        const target = transfer.targetTileId
-          ? videos.find((video) => video.tileId === transfer.targetTileId)
-          : videos.find((video) => video.tileId === state.audioFocusTileId) || videos[0];
-        if (!target) {
-          window.alert('キュー追加先の動画がありません。');
-          return;
-        }
-        if (!appendToQueue(target, transfer.videoId)) {
-          window.alert('キューに追加できませんでした。');
+        if (videos.length === 0) {
+          showToast('キューの追加先になる動画がありません。先に動画を追加してください。', {
+            kind: 'error',
+          });
+        } else if (queueVideo(transfer.videoId, transfer.targetTileId)) {
+          showToast('キューに追加しました。');
+        } else {
+          showToast('キューに追加できませんでした。', { kind: 'error' });
         }
       } else {
         createTile(transfer.videoId, {
@@ -580,7 +587,7 @@ loadWatchHistory();
 loadSuggestions();
 initChannel();
 initFitMode({ setSidebarCollapsed, setToolbarCollapsed });
-initAccordions();
+initSidebarTabs();
 
 window.addEventListener('message', (event) => {
   try {
@@ -704,6 +711,16 @@ function updateMasterSeekbar() {
         masterSeekDuration.textContent = d;
       }
     }
+  } else if (
+    videos.length === 0 &&
+    (!masterSeekBar.disabled || masterSeekTime.textContent !== '0:00')
+  ) {
+    // Nothing is loaded: show a neutral, disabled seek bar.
+    masterSeekBar.max = '100';
+    masterSeekBar.value = '0';
+    masterSeekBar.disabled = true;
+    masterSeekTime.textContent = '0:00';
+    masterSeekDuration.textContent = '0:00';
   }
   // Update per-tile control bars (F-07)
   for (const v of videos) {
@@ -770,8 +787,9 @@ function updateAudioFocus(entry) {
       v.tile.classList.toggle('audio-master', v.tileId === tileId);
       const btn = v.tile.querySelector('.tile-audio-btn');
       if (btn) {
-        btn.textContent = v.tileId === tileId ? '\u{1F50A}' : '\u{1F508}';
-        btn.title = v.tileId === tileId ? 'オーディオマスターを解除' : 'オーディオマスターに設定';
+        const isMaster = v.tileId === tileId;
+        btn.setAttribute('aria-pressed', String(isMaster));
+        setIcon(btn, isMaster ? 'volume' : 'volume-off');
       }
     }
   }

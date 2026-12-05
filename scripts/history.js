@@ -5,6 +5,7 @@
 import { storageAdapter } from './storage.js';
 import { WATCH_HISTORY_MAX, hasVideo, youtubeApiKey } from './state.js';
 import { showToast } from './ui.js';
+import { icon, setLabel } from './icons.js';
 
 const watchHistoryList = document.getElementById('watchHistoryList');
 const topChannelsList = document.getElementById('topChannelsList');
@@ -32,9 +33,11 @@ function renderWatchHistory(history) {
   watchHistoryList.innerHTML = '';
   if (!history.length) {
     const empty = document.createElement('li');
-    empty.className = 'watch-history-empty';
-    empty.textContent = 'No history yet.';
+    empty.className = 'watch-history-empty panel-empty';
+    empty.textContent =
+      '5 \u79d2\u4ee5\u4e0a\u518d\u751f\u3057\u305f\u52d5\u753b\u304c\u3001\u3053\u3053\u306b\u65b0\u3057\u3044\u9806\u3067\u4e26\u3073\u307e\u3059\u3002';
     watchHistoryList.appendChild(empty);
+    renderTopChannels(history);
     return;
   }
   history.forEach((item) => {
@@ -44,36 +47,37 @@ function renderWatchHistory(history) {
     const titleRow = document.createElement('div');
     titleRow.className = 'watch-history-title-row';
 
+    const label = item.title || item.id;
     const title = document.createElement('button');
     title.className = 'watch-history-open';
     title.type = 'button';
-    title.textContent = item.title || item.id;
-    title.addEventListener('click', () => {
-      if (!hasVideo(item.id) && _createTile) {
-        _createTile(item.id);
-        addBtn.classList.add('added');
-        addBtn.textContent = '\u2713';
-        addBtn.title = '\u8ffd\u52a0\u6e08\u307f';
-        showToast(`${item.title || item.id} \u3092\u8ffd\u52a0\u3057\u307e\u3057\u305f`);
-      }
-    });
+    title.textContent = label;
+    title.title = `\u300c${label}\u300d\u3092\u8ffd\u52a0`;
 
-    const alreadyAdded = hasVideo(item.id);
     const addBtn = document.createElement('button');
     addBtn.type = 'button';
-    addBtn.className = 'watch-history-add' + (alreadyAdded ? ' added' : '');
-    addBtn.textContent = alreadyAdded ? '\u2713' : '+';
-    addBtn.title = alreadyAdded ? '\u8ffd\u52a0\u6e08\u307f' : '\u8ffd\u52a0';
-    addBtn.addEventListener('click', (e) => {
+    addBtn.className = 'list-row-btn watch-history-add';
+    const markAdded = () => {
+      addBtn.classList.add('added');
+      addBtn.disabled = true;
+      addBtn.replaceChildren(icon('check', 'icon-sm'));
+      setLabel(addBtn, '\u8ffd\u52a0\u6e08\u307f');
+    };
+    addBtn.appendChild(icon('plus', 'icon-sm'));
+    setLabel(addBtn, `\u300c${label}\u300d\u3092\u8ffd\u52a0`);
+    if (hasVideo(item.id)) {
+      markAdded();
+    }
+    const add = (e) => {
       e.stopPropagation();
       if (!hasVideo(item.id) && _createTile) {
         _createTile(item.id);
-        addBtn.classList.add('added');
-        addBtn.textContent = '\u2713';
-        addBtn.title = '\u8ffd\u52a0\u6e08\u307f';
-        showToast(`${item.title || item.id} \u3092\u8ffd\u52a0\u3057\u307e\u3057\u305f`);
+        markAdded();
+        showToast(`\u300c${label}\u300d\u3092\u8ffd\u52a0\u3057\u307e\u3057\u305f\u3002`);
       }
-    });
+    };
+    title.addEventListener('click', add);
+    addBtn.addEventListener('click', add);
 
     titleRow.appendChild(title);
     titleRow.appendChild(addBtn);
@@ -154,7 +158,7 @@ function renderTopChannels(history) {
 
     const searchBtn = document.createElement('button');
     searchBtn.type = 'button';
-    searchBtn.className = 'top-channel-search';
+    searchBtn.className = 'list-row-btn top-channel-search';
     searchBtn.textContent = '\u691c\u7d22';
     searchBtn.title = `${ch.name} \u306e\u6700\u65b0\u52d5\u753b\u3092\u691c\u7d22`;
     searchBtn.addEventListener('click', () => {

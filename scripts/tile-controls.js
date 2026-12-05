@@ -1,17 +1,11 @@
 /**
  * @file scripts/tile-controls.js
- * @brief Per-tile YouTube-style control bar (seek, play/pause, volume, time).
+ * @brief Per-tile playback row: seek, play/pause, volume, time, title and queue.
  */
 import { playerStates, videos } from './state.js';
 import { sendCommand } from './player.js';
 import { isLikelyLive } from './sync.js';
-
-// SVG icon paths (24x24 viewBox)
-const ICON_PLAY = '<path d="M8 5v14l11-7z"/>';
-const ICON_PAUSE = '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>';
-const ICON_VOL = '<path d="M3 9v6h4l5 5V4L7 9H3z"/>';
-const ICON_MUTED =
-  '<path d="M3 9v6h4l5 5V4L7 9H3z"/><line x1="23" y1="1" x2="1" y2="23" stroke="currentColor" stroke-width="2"/>';
+import { icon, setIcon, setLabel } from './icons.js';
 
 // Cache the master volume slider once. updateTileControlBar runs in a tight
 // loop, so calling getElementById per call per tile is measurable overhead.
@@ -34,19 +28,19 @@ function formatTime(seconds) {
   return `${m}:${String(sec).padStart(2, '0')}`;
 }
 
-function makeSvg(innerHtml) {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('fill', 'currentColor');
-  svg.setAttribute('width', '18');
-  svg.setAttribute('height', '18');
-  svg.innerHTML = innerHtml;
-  return svg;
+function makeCtrlButton(className, iconName, label) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = `tile-ctrl-btn ${className}`;
+  btn.appendChild(icon(iconName));
+  setLabel(btn, label);
+  return btn;
 }
 
 /**
- * Create a YouTube-style control bar for a single tile.
+ * Create the playback row for a single tile.
  * Appends the bar to videoEntry.tile and stores references on videoEntry.controlBar.
+ * The tile title (videoEntry.infoHeaderEl) is placed in the row when present.
  */
 export function createTileControlBar(videoEntry) {
   const bar = document.createElement('div');
@@ -62,26 +56,18 @@ export function createTileControlBar(videoEntry) {
   seekBar.max = '100';
   seekBar.step = '0.1';
   seekBar.value = '0';
+  seekBar.setAttribute('aria-label', 'シーク（全タイル）');
   seekWrap.appendChild(seekBar);
 
   // --- Control row ---
   const ctrlRow = document.createElement('div');
   ctrlRow.className = 'tile-ctrl-row';
 
-  // Play/Pause
-  const playBtn = document.createElement('button');
-  playBtn.className = 'tile-ctrl-btn tile-ctrl-play';
-  playBtn.title = 'この動画を再生';
-  playBtn.setAttribute('aria-label', 'この動画を再生');
-  playBtn.appendChild(makeSvg(ICON_PLAY));
+  const playBtn = makeCtrlButton('tile-ctrl-play', 'play', 'この動画を再生');
 
-  // Volume wrap (mute + slider)
   const volWrap = document.createElement('div');
   volWrap.className = 'tile-ctrl-vol-wrap';
-  const muteBtn = document.createElement('button');
-  muteBtn.className = 'tile-ctrl-btn tile-ctrl-mute';
-  muteBtn.title = 'ミュート';
-  muteBtn.appendChild(makeSvg(ICON_VOL));
+  const muteBtn = makeCtrlButton('tile-ctrl-mute', 'volume', '全体をミュート');
   const volSlider = document.createElement('input');
   volSlider.type = 'range';
   volSlider.className = 'tile-ctrl-vol';
@@ -89,25 +75,23 @@ export function createTileControlBar(videoEntry) {
   volSlider.max = '100';
   volSlider.step = '1';
   volSlider.value = '50';
-  volWrap.appendChild(muteBtn);
-  volWrap.appendChild(volSlider);
+  volSlider.setAttribute('aria-label', '全体の音量');
+  volWrap.append(muteBtn, volSlider);
 
-  // Time display
   const timeDisplay = document.createElement('span');
   timeDisplay.className = 'tile-ctrl-time';
   timeDisplay.textContent = '0:00 / 0:00';
 
-  // Spacer
-  const spacer = document.createElement('span');
-  spacer.className = 'tile-ctrl-spacer';
+  ctrlRow.append(playBtn, volWrap, timeDisplay);
+  if (videoEntry.infoHeaderEl) {
+    ctrlRow.appendChild(videoEntry.infoHeaderEl);
+  } else {
+    const spacer = document.createElement('span');
+    spacer.className = 'tile-ctrl-spacer';
+    ctrlRow.appendChild(spacer);
+  }
 
-  ctrlRow.appendChild(playBtn);
-  ctrlRow.appendChild(volWrap);
-  ctrlRow.appendChild(timeDisplay);
-  ctrlRow.appendChild(spacer);
-
-  bar.appendChild(seekWrap);
-  bar.appendChild(ctrlRow);
+  bar.append(seekWrap, ctrlRow);
 
   // --- Event handlers ---
   let seekDragging = false;
@@ -124,25 +108,19 @@ export function createTileControlBar(videoEntry) {
     const masterVolSlider = getMasterVolumeSlider();
     const currentVol = masterVolSlider ? parseInt(masterVolSlider.value, 10) : 50;
     if (currentVol > 0) {
-      // Mute: store current volume, set to 0
       bar._prevVolume = currentVol;
       _setMasterVolume(0);
     } else {
-      // Unmute: restore
       _setMasterVolume(bar._prevVolume || 50);
     }
   });
 
   volSlider.addEventListener('input', (e) => {
     e.stopPropagation();
-    const val = parseInt(e.target.value, 10);
-    _setMasterVolume(val);
+    _setMasterVolume(parseInt(e.target.value, 10));
   });
 
-  seekBar.addEventListener('mousedown', () => {
-    seekDragging = true;
-  });
-  seekBar.addEventListener('touchstart', () => {
+  seekBar.addEventListener('pointerdown', () => {
     seekDragging = true;
   });
   seekBar.addEventListener('input', (e) => {
@@ -163,9 +141,9 @@ export function createTileControlBar(videoEntry) {
 
   videoEntry.tile.appendChild(bar);
 
-  // Store references for update/destroy
   videoEntry.controlBar = {
     el: bar,
+    row: ctrlRow,
     seekBar,
     playBtn,
     muteBtn,
@@ -173,11 +151,13 @@ export function createTileControlBar(videoEntry) {
     timeDisplay,
     seekDragging: () => seekDragging,
     _lastUpdate: 0,
+    _isPlaying: null,
+    _muted: null,
   };
 }
 
 /**
- * Update the control bar to reflect current playerState. Called every rAF frame.
+ * Update the playback row to reflect the current player state (~5 Hz).
  */
 export function updateTileControlBar(videoEntry) {
   const cb = videoEntry.controlBar;
@@ -193,22 +173,36 @@ export function updateTileControlBar(videoEntry) {
     return;
   }
 
-  // Skip if playerState hasn't changed
+  // Volume follows the master slider even when the player is quiet.
+  const masterVolSlider = getMasterVolumeSlider();
+  if (masterVolSlider) {
+    const masterVol = parseInt(masterVolSlider.value, 10);
+    if (parseInt(cb.volSlider.value, 10) !== masterVol) {
+      cb.volSlider.value = String(masterVol);
+    }
+    const muted = masterVol === 0;
+    if (cb._muted !== muted) {
+      cb._muted = muted;
+      setIcon(cb.muteBtn, muted ? 'volume-off' : 'volume');
+      setLabel(cb.muteBtn, muted ? '全体のミュートを解除' : '全体をミュート');
+    }
+  }
+
   if (rec.lastUpdate === cb._lastUpdate) {
     return;
   }
   cb._lastUpdate = rec.lastUpdate;
 
   const isPlaying = rec.state === 1;
-  const playIcon = cb.playBtn.querySelector('svg');
-  if (playIcon) {
-    playIcon.innerHTML = isPlaying ? ICON_PAUSE : ICON_PLAY;
+  if (cb._isPlaying !== isPlaying) {
+    cb._isPlaying = isPlaying;
+    setIcon(cb.playBtn, isPlaying ? 'pause' : 'play');
+    setLabel(cb.playBtn, isPlaying ? 'この動画を一時停止' : 'この動画を再生');
   }
-  const playLabel = isPlaying ? 'この動画を一時停止' : 'この動画を再生';
-  cb.playBtn.title = playLabel;
-  cb.playBtn.setAttribute('aria-label', playLabel);
 
-  if (isLikelyLive(rec)) {
+  const live = isLikelyLive(rec);
+  videoEntry.tile.classList.toggle('is-live', live);
+  if (live) {
     cb.seekBar.max = '1';
     cb.seekBar.value = '1';
     cb.seekBar.disabled = true;
@@ -221,24 +215,10 @@ export function updateTileControlBar(videoEntry) {
     cb.seekBar.value = String(time);
     cb.timeDisplay.textContent = formatTime(time) + ' / ' + formatTime(duration);
   }
-
-  // Sync volume slider with master
-  const masterVolSlider = getMasterVolumeSlider();
-  if (masterVolSlider) {
-    const masterVol = parseInt(masterVolSlider.value, 10);
-    if (parseInt(cb.volSlider.value, 10) !== masterVol) {
-      cb.volSlider.value = String(masterVol);
-    }
-    // Update mute icon
-    const muteIcon = cb.muteBtn.querySelector('svg');
-    if (muteIcon) {
-      muteIcon.innerHTML = masterVol === 0 ? ICON_MUTED : ICON_VOL;
-    }
-  }
 }
 
 /**
- * Remove the control bar from a tile and clean up references.
+ * Remove the playback row from a tile and clean up references.
  */
 export function destroyTileControlBar(videoEntry) {
   if (videoEntry.controlBar) {

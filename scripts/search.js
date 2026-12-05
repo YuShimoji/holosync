@@ -5,8 +5,11 @@
 import { storageAdapter } from './storage.js';
 import { videos, state, youtubeApiKey, setYoutubeApiKey } from './state.js';
 import { clearAllTiles, persistVideos } from './player.js';
+import { showToast } from './ui.js';
+import { icon, setLabel } from './icons.js';
 
 // DOM references (preset / API key)
+const presetEmpty = document.getElementById('presetEmpty');
 const apiKeyInput = document.getElementById('apiKeyInput');
 const deleteApiKeyBtn = document.getElementById('deleteApiKeyBtn');
 const checkQuotaBtn = document.getElementById('checkQuotaBtn');
@@ -17,7 +20,7 @@ const presetList = document.getElementById('presetList');
 
 export async function fetchPlaylistItems(playlistId, maxItems = 50) {
   if (!youtubeApiKey) {
-    throw new Error('YouTube API キーが未設定です。検索セクションで設定してください。');
+    throw new Error('YouTube Data API キーが未設定です。設定タブで入力してください。');
   }
   const items = [];
   let pageToken = '';
@@ -50,12 +53,13 @@ export async function fetchPlaylistItems(playlistId, maxItems = 50) {
 
 async function saveCurrentPreset(name) {
   if (!name.trim()) {
-    alert('プリセット名を入力してください。');
+    showToast('プリセット名を入力してください。', { kind: 'error' });
+    presetNameInput.focus();
     return;
   }
   const videoEntries = videos.map((v) => ({ id: v.id, queue: v.queue, queueIndex: v.queueIndex }));
   if (videoEntries.length === 0) {
-    alert('保存する動画がありません。');
+    showToast('保存する動画がありません。先に動画を追加してください。', { kind: 'error' });
     return;
   }
 
@@ -63,10 +67,10 @@ async function saveCurrentPreset(name) {
     await storageAdapter.savePreset(name, videoEntries);
     presetNameInput.value = '';
     loadPresets();
-    alert('プリセットを保存しました。');
+    showToast(`プリセット「${name}」を保存しました。`);
   } catch (error) {
     console.error('Save preset failed:', error);
-    alert('プリセット保存に失敗しました。');
+    showToast('プリセットを保存できませんでした。', { kind: 'error' });
   }
 }
 
@@ -74,9 +78,15 @@ async function loadPresets() {
   try {
     const presets = await storageAdapter.loadPresets();
     presetList.innerHTML = '';
+    if (presetEmpty) {
+      presetEmpty.hidden = presets.length > 0;
+    }
     presets.forEach((preset) => {
       const li = document.createElement('li');
       li.className = 'preset-item';
+      li.tabIndex = 0;
+      li.setAttribute('role', 'button');
+      li.title = `「${preset.name}」を読み込む（表示中の動画は置き換わります）`;
 
       const thumbRow = document.createElement('div');
       thumbRow.className = 'preset-thumbs';
@@ -103,20 +113,23 @@ async function loadPresets() {
       info.appendChild(meta);
 
       const deleteBtn = document.createElement('button');
-      deleteBtn.className = 'preset-delete';
-      deleteBtn.textContent = '\u2715';
-      deleteBtn.title = 'プリセットを削除';
+      deleteBtn.type = 'button';
+      deleteBtn.className = 'list-row-btn danger preset-delete';
+      deleteBtn.appendChild(icon('trash', 'icon-sm'));
+      setLabel(deleteBtn, `プリセット「${preset.name}」を削除`);
       deleteBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
-        if (confirm(`プリセット "${preset.name}" を削除しますか？`)) {
-          await deletePreset(preset.name);
-        }
+        await deletePreset(preset);
       });
 
-      li.appendChild(thumbRow);
-      li.appendChild(info);
-      li.appendChild(deleteBtn);
+      li.append(thumbRow, info, deleteBtn);
       li.addEventListener('click', () => loadPreset(preset.name));
+      li.addEventListener('keydown', (e) => {
+        if (e.target === li && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          loadPreset(preset.name);
+        }
+      });
       presetList.appendChild(li);
     });
   } catch (error) {
@@ -125,14 +138,32 @@ async function loadPresets() {
 }
 export { loadPresets };
 
-async function deletePreset(name) {
+/** Delete a preset; the toast offers an undo instead of asking first. */
+async function deletePreset(preset) {
   try {
     const presets = (await storageAdapter.getItem('presets')) || [];
-    const filtered = presets.filter((p) => p.name !== name);
-    await storageAdapter.setItem('presets', filtered);
+    const index = presets.findIndex((p) => p.name === preset.name);
+    if (index === -1) {
+      return;
+    }
+    const [removed] = presets.splice(index, 1);
+    await storageAdapter.setItem('presets', presets);
     loadPresets();
+    showToast(`プリセット「${preset.name}」を削除しました。`, {
+      duration: 6000,
+      actionLabel: '元に戻す',
+      onAction: async () => {
+        const current = (await storageAdapter.getItem('presets')) || [];
+        if (!current.some((p) => p.name === removed.name)) {
+          current.splice(Math.min(index, current.length), 0, removed);
+          await storageAdapter.setItem('presets', current);
+          loadPresets();
+        }
+      },
+    });
   } catch (error) {
     console.error('Delete preset failed:', error);
+    showToast('プリセットを削除できませんでした。', { kind: 'error' });
   }
 }
 
@@ -161,64 +192,64 @@ async function loadPreset(name) {
       state.isRestoring = false;
       persistVideos();
     }
+    showToast(`プリセット「${preset.name}」を読み込みました（${entries.length} 本）。`);
   } catch (error) {
     console.error('Load preset failed:', error);
+    showToast('プリセットを読み込めませんでした。', { kind: 'error' });
   }
+}
+
+/**
+ * @param {string} text
+ * @param {'idle'|'ok'|'error'} [stateName]
+ */
+function setQuotaInfo(text, stateName = 'idle') {
+  quotaInfo.textContent = text;
+  quotaInfo.dataset.state = stateName;
 }
 
 function updateApiKeyStatus() {
   const hasKey = !!youtubeApiKey;
   deleteApiKeyBtn.disabled = !hasKey;
   checkQuotaBtn.disabled = !hasKey;
-  if (hasKey) {
-    quotaInfo.textContent = 'クオータ: 「確認」ボタンで確認';
-  } else {
-    quotaInfo.textContent = 'クオータ: APIキーが設定されていません';
-  }
+  document.body.classList.toggle('has-api-key', hasKey);
+  setQuotaInfo(hasKey ? 'クォータ: 未確認' : 'クォータ: API キー未設定');
 }
 
 async function checkQuota() {
   if (!youtubeApiKey) {
-    quotaInfo.textContent = 'クオータ: APIキーが設定されていません';
+    setQuotaInfo('クォータ: API キー未設定');
     return;
   }
 
+  setQuotaInfo('クォータ: 確認中…');
   try {
     const url = `https://www.googleapis.com/youtube/v3/search?part=id&q=test&type=video&maxResults=1&key=${youtubeApiKey}`;
     const response = await fetch(url);
 
-    if (response.status === 403) {
-      const data = await response.json();
-      if (data.error && data.error.errors) {
-        const error = data.error.errors[0];
-        if (error.reason === 'quotaExceeded') {
-          quotaInfo.textContent = 'クオータ: 超過';
-          quotaInfo.style.color = '#b00020';
-        } else if (error.reason === 'keyInvalid') {
-          quotaInfo.textContent = 'クオータ: 無効なAPIキー';
-          quotaInfo.style.color = '#b00020';
-        } else {
-          quotaInfo.textContent = `クオータ: エラー (${error.reason})`;
-          quotaInfo.style.color = '#b00020';
-        }
+    if (response.status === 403 || response.status === 400) {
+      const data = await response.json().catch(() => ({}));
+      const reason = data?.error?.errors?.[0]?.reason;
+      if (reason === 'quotaExceeded') {
+        setQuotaInfo('クォータ: 本日の上限に達しています', 'error');
+      } else if (reason === 'keyInvalid' || reason === 'badRequest') {
+        setQuotaInfo('クォータ: API キーが無効です', 'error');
+      } else {
+        setQuotaInfo(`クォータ: エラー (${reason || response.status})`, 'error');
       }
     } else if (response.ok) {
       const quotaUsed = response.headers.get('x-quota-used');
       const quotaLimit = response.headers.get('x-quota-limit');
-      if (quotaUsed && quotaLimit) {
-        quotaInfo.textContent = `クオータ: ${quotaUsed}/${quotaLimit}`;
-      } else {
-        quotaInfo.textContent = 'クオータ: 利用可能';
-      }
-      quotaInfo.style.color = '#333';
+      setQuotaInfo(
+        quotaUsed && quotaLimit ? `クォータ: ${quotaUsed}/${quotaLimit}` : 'クォータ: 利用可能',
+        'ok'
+      );
     } else {
-      quotaInfo.textContent = `クオータ: 確認失敗 (${response.status})`;
-      quotaInfo.style.color = '#b00020';
+      setQuotaInfo(`クォータ: 確認できませんでした (${response.status})`, 'error');
     }
   } catch (error) {
     console.error('Quota check failed:', error);
-    quotaInfo.textContent = 'クオータ: 確認失敗';
-    quotaInfo.style.color = '#b00020';
+    setQuotaInfo('クォータ: 確認できませんでした', 'error');
   }
 }
 
@@ -258,13 +289,27 @@ export function initSearch(deps) {
     }, 600);
   });
 
+  const applyApiKey = (key) => {
+    setYoutubeApiKey(key);
+    apiKeyInput.value = key || '';
+    storageAdapter.setItem('youtubeApiKey', key);
+    updateApiKeyStatus();
+    deps.refreshDescriptions();
+  };
   deleteApiKeyBtn.addEventListener('click', () => {
-    if (confirm('APIキーを削除しますか？')) {
-      setYoutubeApiKey(null);
-      apiKeyInput.value = '';
-      storageAdapter.setItem('youtubeApiKey', null);
-      updateApiKeyStatus();
-      deps.refreshDescriptions();
+    const previous = youtubeApiKey;
+    applyApiKey(null);
+    showToast('API キーを削除しました。', {
+      duration: 6000,
+      actionLabel: '元に戻す',
+      onAction: () => applyApiKey(previous),
+    });
+  });
+
+  presetNameInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      saveCurrentPreset(presetNameInput.value.trim());
     }
   });
 

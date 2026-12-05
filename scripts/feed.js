@@ -1,6 +1,7 @@
 import { parseFeed } from './rss-parser.js';
 import { rankFeed } from './feed-engine.js';
 import { storageAdapter } from './storage.js';
+import { showToast } from './ui.js';
 
 const blankProfile = (name = 'マイフィード') => ({
   id: crypto.randomUUID(),
@@ -22,7 +23,13 @@ const words = (value) => [
   ),
 ];
 
-export function initFeed({ createTile, hasVideo }) {
+/**
+ * @param {object} deps
+ * @param {Function} deps.createTile
+ * @param {Function} deps.hasVideo
+ * @param {(videoId: string) => boolean} [deps.queueVideo] - Append to the active tile's queue.
+ */
+export function initFeed({ createTile, hasVideo, queueVideo }) {
   const el = (id) => document.getElementById(id);
   const open = el('feedOpen'),
     tray = el('feedTray'),
@@ -35,6 +42,10 @@ export function initFeed({ createTile, hasVideo }) {
     columns = el('feedColumns'),
     settings = el('feedSettings');
   const edit = el('feedEditToggle');
+  const setStatus = (text, state = 'idle') => {
+    status.textContent = text;
+    status.dataset.state = state;
+  };
   let profiles = [],
     activeId,
     revision = 0,
@@ -97,9 +108,35 @@ export function initFeed({ createTile, hasVideo }) {
       }
     }, 300);
   }
+  function renderEmpty() {
+    const p = current();
+    const box = document.createElement('div');
+    box.className = 'feed-empty';
+    const heading = document.createElement('h3');
+    const body = document.createElement('p');
+    if (!p?.sources.length) {
+      heading.textContent = 'フィードに登録元を追加しましょう';
+      body.textContent =
+        'チャンネル ID（UC…）、@ハンドル、チャンネルや再生リストの URL を上の欄に入力して「登録して更新」を押すと、新着動画がここに並びます。';
+    } else {
+      heading.textContent = '表示できる動画がありません';
+      body.textContent =
+        '除外キーワードや除外チャンネルの条件で、すべて非表示になっている可能性があります。「条件を編集」で見直せます。';
+    }
+    box.append(heading, body);
+    results.append(box);
+  }
+  function setAdded(button) {
+    button.textContent = '追加済み';
+    button.disabled = true;
+  }
   function render() {
     results.replaceChildren();
-    for (const entry of rankFeed(entries, current())) {
+    const ranked = rankFeed(entries, current());
+    if (!ranked.length && !status.dataset.state?.startsWith('loading')) {
+      renderEmpty();
+    }
+    for (const entry of ranked) {
       const card = document.createElement('article');
       card.className = 'feed-card';
       const img = document.createElement('img');
@@ -118,24 +155,57 @@ export function initFeed({ createTile, hasVideo }) {
       ]
         .filter(Boolean)
         .join(' · ');
-      const reason = document.createElement('p');
+      const reason = document.createElement('div');
       reason.className = 'feed-reason';
-      reason.textContent = entry.reasons.join(' · ');
+      for (const text of entry.reasons) {
+        const chip = document.createElement('span');
+        chip.className = 'chip';
+        chip.textContent = text;
+        reason.append(chip);
+      }
+      const actions = document.createElement('div');
+      actions.className = 'feed-card-actions';
       const add = document.createElement('button');
       add.type = 'button';
-      add.textContent = hasVideo(entry.videoId) ? '追加済み' : '追加';
-      add.disabled = hasVideo(entry.videoId);
+      add.className = 'btn btn-primary btn-sm';
+      add.textContent = '追加';
       add.setAttribute('aria-label', `${title.textContent}を追加`);
+      const queue = document.createElement('button');
+      queue.type = 'button';
+      queue.className = 'btn btn-sm';
+      queue.textContent = 'キューに追加';
+      queue.title = '音声マスター（なければ先頭）のタイルで、今の動画の次に再生します';
+      queue.setAttribute('aria-label', `${title.textContent}をキューに追加`);
+      if (hasVideo(entry.videoId)) {
+        setAdded(add);
+        queue.hidden = true;
+      }
       add.addEventListener('click', () => {
         if (!hasVideo(entry.videoId)) {
           owner.set(entry.videoId, { profileId: activeId, channelId: entry.channelId });
           createTile(entry.videoId);
+          showToast(`「${title.textContent}」を追加しました。`);
         }
-        add.textContent = '追加済み';
-        add.disabled = true;
-        status.textContent = `${title.textContent}を追加しました。`;
+        setAdded(add);
+        queue.hidden = true;
       });
-      details.append(title, meta, reason, add);
+      queue.addEventListener('click', () => {
+        if (queueVideo?.(entry.videoId)) {
+          owner.set(entry.videoId, { profileId: activeId, channelId: entry.channelId });
+          queue.textContent = 'キュー済み';
+          queue.disabled = true;
+          showToast(`「${title.textContent}」をキューに追加しました。`);
+        } else {
+          showToast('キューの追加先になるタイルがありません。先に動画を追加してください。', {
+            kind: 'error',
+          });
+        }
+      });
+      actions.append(add);
+      if (queueVideo) {
+        actions.append(queue);
+      }
+      details.append(title, meta, reason, actions);
       card.append(img, details);
       results.append(card);
     }
@@ -153,14 +223,14 @@ export function initFeed({ createTile, hasVideo }) {
     if (!sources.length) {
       entries = [];
       render();
-      status.textContent = 'チャンネルや再生リストを入力してください。';
+      setStatus('チャンネルや再生リストを入力してください。');
       return;
     }
     if (!window.electronRss) {
-      status.textContent = 'フィード取得はデスクトップアプリで利用できます。';
+      setStatus('フィードの取得はデスクトップアプリで利用できます。', 'error');
       return;
     }
-    status.textContent = '取得中…';
+    setStatus('取得中…', 'loading');
     form.querySelector('button').disabled = true;
     el('feedRefresh').disabled = true;
     const responses = await Promise.all(
@@ -193,13 +263,16 @@ export function initFeed({ createTile, hasVideo }) {
       }
     }
     entries = good.flatMap((r) => r.entries);
+    const count = rankFeed(entries, current()).length;
+    setStatus(
+      failed.length
+        ? `${count}件表示。取得失敗: ${failed.map((f) => `${f.source}: ${f.error}`).join(' / ')}`
+        : count
+          ? `${count}件の動画`
+          : '動画が見つかりませんでした。',
+      failed.length ? 'error' : 'idle'
+    );
     render();
-    const count = results.children.length;
-    status.textContent = failed.length
-      ? `${count}件表示。取得失敗: ${failed.map((f) => `${f.source}: ${f.error}`).join(' / ')}`
-      : count
-        ? `${count}件の動画`
-        : '動画が見つかりませんでした。';
   }
   open.addEventListener('click', () => (tray.hidden ? show() : hide()));
   close.addEventListener('click', hide);
@@ -240,7 +313,7 @@ export function initFeed({ createTile, hasVideo }) {
     revision++;
     form.querySelector('button').disabled = false;
     el('feedRefresh').disabled = false;
-    status.textContent = 'チャンネルや再生リストを入力してください。';
+    setStatus('チャンネルや再生リストを入力してください。');
     entries = [];
     drawProfiles();
     fillSettings();
@@ -250,12 +323,18 @@ export function initFeed({ createTile, hasVideo }) {
     el('profileName').focus();
     save();
   });
-  edit.addEventListener('click', () => {
-    settings.hidden = !settings.hidden;
-    edit.setAttribute('aria-expanded', String(!settings.hidden));
-    if (!settings.hidden) {
+  const setSettingsOpen = (openSettings) => {
+    settings.hidden = !openSettings;
+    edit.setAttribute('aria-expanded', String(openSettings));
+    if (openSettings) {
       fillSettings();
+      el('profileName').focus();
     }
+  };
+  edit.addEventListener('click', () => setSettingsOpen(settings.hidden));
+  el('feedSettingsClose')?.addEventListener('click', () => {
+    setSettingsOpen(false);
+    edit.focus();
   });
   el('profileWeights').addEventListener('input', () => el('profileWeights').setCustomValidity(''));
   settings.addEventListener('submit', (event) => {
@@ -292,22 +371,36 @@ export function initFeed({ createTile, hasVideo }) {
     p.channelWeights = Object.fromEntries(weightRows.map(([id, value]) => [id, Number(value)]));
     p.freshness = Number(el('profileFreshness').value);
     drawProfiles();
-    settings.hidden = true;
-    edit.setAttribute('aria-expanded', 'false');
+    setSettingsOpen(false);
     save();
     refresh();
   });
   el('feedDeleteProfile').addEventListener('click', () => {
-    if (profiles.length <= 1 || !window.confirm(`「${current().name}」を削除しますか？`)) {
+    if (profiles.length <= 1) {
       return;
     }
-    profiles = profiles.filter((p) => p.id !== activeId);
+    const index = profiles.findIndex((p) => p.id === activeId);
+    const [removed] = profiles.splice(index, 1);
     activeId = profiles[0].id;
     entries = [];
     drawProfiles();
     fillSettings();
+    setSettingsOpen(false);
     save();
     refresh();
+    showToast(`プロファイル「${removed.name}」を削除しました。`, {
+      duration: 6000,
+      actionLabel: '元に戻す',
+      onAction: () => {
+        profiles.splice(Math.min(index, profiles.length), 0, removed);
+        activeId = removed.id;
+        entries = [];
+        drawProfiles();
+        fillSettings();
+        save();
+        refresh();
+      },
+    });
   });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -324,9 +417,16 @@ export function initFeed({ createTile, hasVideo }) {
       await navigator.clipboard.writeText(
         "javascript:location.href='holosync://add?url='+encodeURIComponent(location.href)"
       );
-      status.textContent = 'コピーしました。ブラウザのブックマークURLに貼り付けてください。';
+      showToast(
+        'コピーしました。ブラウザで新しいブックマークを作り、URL 欄に貼り付けてください。',
+        {
+          duration: 6000,
+        }
+      );
     } catch {
-      status.textContent = 'コピーできませんでした。ブックマークレットは仕様書に記載しています。';
+      showToast('コピーできませんでした。クリップボードへのアクセスを許可してください。', {
+        kind: 'error',
+      });
     }
   });
   document.addEventListener('holosync:playback', (event) => {
@@ -376,6 +476,8 @@ export function initFeed({ createTile, hasVideo }) {
     setColumns();
     if (current().sources.length) {
       refresh();
+    } else {
+      render();
     }
   })();
 }

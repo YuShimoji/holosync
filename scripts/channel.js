@@ -7,6 +7,8 @@ import { youtubeApiKey, hasVideo } from './state.js';
 import { createTile } from './player.js';
 import { storageAdapter } from './storage.js';
 import { onVideosChanged } from './fitmode.js';
+import { showToast } from './ui.js';
+import { icon, setLabel } from './icons.js';
 
 // ── Constants ─────────────────────────────────────────────
 
@@ -154,7 +156,7 @@ async function fetchLiveStreams(channelId) {
  */
 export async function addChannel(input) {
   if (!youtubeApiKey) {
-    showChannelError('APIキーが必要です。検索セクションで設定してください。');
+    showChannelError('チャンネル監視には YouTube Data API キーが必要です（設定タブ）。');
     return;
   }
   const parsed = parseChannelInput(input);
@@ -178,7 +180,7 @@ export async function addChannel(input) {
       name = resolved.name;
     }
   } catch (err) {
-    showChannelError(`チャンネル解決エラー: ${err.message}`);
+    showChannelError(`チャンネルを確認できませんでした: ${err.message}`);
     return;
   }
 
@@ -328,10 +330,12 @@ function createChannelItemElement(entry) {
   statusSpan.className = 'channel-status';
   updateStatusSpan(statusSpan, entry);
 
+  const label = entry.handle || entry.name;
   const refreshBtn = document.createElement('button');
-  refreshBtn.className = 'channel-refresh-btn';
-  refreshBtn.textContent = '更新';
-  refreshBtn.title = 'このチャンネルを即時チェック';
+  refreshBtn.type = 'button';
+  refreshBtn.className = 'list-row-btn channel-refresh-btn';
+  refreshBtn.appendChild(icon('sync', 'icon-sm'));
+  setLabel(refreshBtn, `${label} をいますぐ確認`);
   refreshBtn.addEventListener('click', async () => {
     if (!youtubeApiKey) {
       return;
@@ -342,8 +346,10 @@ function createChannelItemElement(entry) {
   });
 
   const removeBtn = document.createElement('button');
-  removeBtn.className = 'channel-remove-btn';
-  removeBtn.textContent = '削除';
+  removeBtn.type = 'button';
+  removeBtn.className = 'list-row-btn danger channel-remove-btn';
+  removeBtn.appendChild(icon('trash', 'icon-sm'));
+  setLabel(removeBtn, `${label} の監視をやめる`);
   removeBtn.addEventListener('click', () => removeChannel(entry.channelId));
 
   li.append(nameSpan, statusSpan, refreshBtn, removeBtn);
@@ -367,10 +373,10 @@ function renderChannelItem(entry) {
 function updateStatusSpan(el, entry) {
   const count = entry.liveVideoIds.length;
   if (count > 0) {
-    el.textContent = `LIVE(${count})`;
+    el.textContent = count > 1 ? `LIVE ×${count}` : 'LIVE';
     el.classList.add('is-live');
   } else {
-    el.textContent = '--';
+    el.textContent = entry.lastChecked ? '配信なし' : '未確認';
     el.classList.remove('is-live');
   }
 }
@@ -406,17 +412,8 @@ function updateNextCheckDisplay() {
 }
 
 function showChannelNotification(channelName, videoTitle) {
-  // Toast notification visible regardless of sidebar/immersive state
-  const toast = document.createElement('div');
-  toast.className = 'channel-notification';
-  toast.textContent = `${channelName} がライブ配信中: ${videoTitle}`;
-  document.body.appendChild(toast);
-  // Slide in, then auto-remove
-  requestAnimationFrame(() => toast.classList.add('visible'));
-  setTimeout(() => {
-    toast.classList.remove('visible');
-    setTimeout(() => toast.remove(), 400);
-  }, 6000);
+  // Toasts stay visible regardless of sidebar/immersive state.
+  showToast(`${channelName} がライブ配信を開始: ${videoTitle}`, { kind: 'live', duration: 6000 });
 }
 
 function showChannelError(msg) {
@@ -468,6 +465,7 @@ async function saveCurrentChannelPreset() {
   await storageAdapter.saveChannelPreset(name, channels);
   chPresetNameInput.value = '';
   await renderChannelPresets();
+  showToast(`チャンネルセット「${name}」を保存しました。`);
 }
 
 async function loadChannelPreset(name) {
@@ -525,13 +523,17 @@ async function renderChannelPresets() {
     info.title = preset.channels.map((c) => c.handle || c.name).join(', ');
 
     const loadBtn = document.createElement('button');
-    loadBtn.className = 'ch-preset-load-btn';
-    loadBtn.textContent = '読込';
+    loadBtn.type = 'button';
+    loadBtn.className = 'list-row-btn ch-preset-load-btn';
+    loadBtn.textContent = '読み込む';
+    loadBtn.title = `「${preset.name}」で監視リストを置き換える`;
     loadBtn.addEventListener('click', () => loadChannelPreset(preset.name));
 
     const delBtn = document.createElement('button');
-    delBtn.className = 'ch-preset-del-btn';
-    delBtn.textContent = '削除';
+    delBtn.type = 'button';
+    delBtn.className = 'list-row-btn danger ch-preset-del-btn';
+    delBtn.appendChild(icon('trash', 'icon-sm'));
+    setLabel(delBtn, `チャンネルセット「${preset.name}」を削除`);
     delBtn.addEventListener('click', () => deleteChannelPreset(preset.name));
 
     li.append(info, loadBtn, delBtn);

@@ -8,10 +8,13 @@ import { parseYouTubeId, parsePlaylistId, createTile } from './player.js';
 import { fetchPlaylistItems } from './search.js';
 import { parseChannelInput, addChannel } from './channel.js';
 import { onVideosChanged } from './fitmode.js';
+import { showToast } from './ui.js';
 
 // ── DOM References ─────────────────────────────────────────
 
 const urlAddInput = document.getElementById('urlAddInput');
+const composerClear = document.getElementById('composerClear');
+const urlAddQueue = document.getElementById('urlAddQueue');
 const urlPreviewList = document.getElementById('urlPreviewList');
 const urlAddBar = document.getElementById('urlAddBar');
 const urlAddCount = document.getElementById('urlAddCount');
@@ -46,6 +49,33 @@ let searchHistory = [];
 let historyLoaded = false;
 let historyLoadPromise = null;
 let historyWrites = Promise.resolve();
+
+// ── Notice ─────────────────────────────────────────────────
+
+/**
+ * Show a message under the composer input.
+ * @param {string} message
+ * @param {{kind?: 'info'|'error', action?: {label: string, onClick: Function}}} [options]
+ */
+function showNotice(message, { kind = 'info', action } = {}) {
+  addError.replaceChildren(document.createTextNode(message));
+  addError.classList.toggle('info', kind === 'info');
+  addError.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+  if (action) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-sm';
+    btn.textContent = action.label;
+    btn.addEventListener('click', action.onClick);
+    addError.appendChild(btn);
+  }
+  addError.hidden = false;
+}
+
+function clearNotice() {
+  addError.hidden = true;
+  addError.replaceChildren();
+}
 
 // ── oEmbed Fetch ───────────────────────────────────────────
 
@@ -252,9 +282,9 @@ async function parseAndPreview() {
   const { urls, playlists, channels, unsupportedUrls, searchQuery, isMultiLine } =
     classifyInput(text);
   if (unsupportedUrls.length) {
-    addError.textContent = 'このURLは認識できません。';
-    addError.classList.add('info');
-    addError.hidden = false;
+    showNotice(
+      'このURLは認識できません。YouTube の動画・プレイリスト・チャンネルの URL を入力してください。'
+    );
   }
 
   // Show/hide search filters
@@ -270,26 +300,27 @@ async function parseAndPreview() {
 
   // Handle channel URLs
   for (const ch of channels) {
-    addError.textContent = '';
     if (youtubeApiKey) {
-      const msgNode = document.createTextNode(
-        '\u30c1\u30e3\u30f3\u30cd\u30ebURL\u3092\u691c\u51fa\u3002'
+      showNotice(
+        '\u30c1\u30e3\u30f3\u30cd\u30ebURL\u3092\u691c\u51fa\u3057\u307e\u3057\u305f\u3002',
+        {
+          action: {
+            label: '\u3053\u306e\u30c1\u30e3\u30f3\u30cd\u30eb\u3092\u76e3\u8996',
+            onClick: async () => {
+              await addChannel(ch.line);
+              clearNotice();
+              showToast(
+                '\u30c1\u30e3\u30f3\u30cd\u30eb\u76e3\u8996\u306b\u8ffd\u52a0\u3057\u307e\u3057\u305f\u3002'
+              );
+            },
+          },
+        }
       );
-      addError.appendChild(msgNode);
-      const watchBtn = document.createElement('button');
-      watchBtn.className = 'queue-play-btn';
-      watchBtn.textContent = '\u3053\u306e\u30c1\u30e3\u30f3\u30cd\u30eb\u3092\u76e3\u8996';
-      watchBtn.addEventListener('click', async () => {
-        await addChannel(ch.line);
-        addError.hidden = true;
-      });
-      addError.appendChild(watchBtn);
     } else {
-      addError.textContent =
-        '\u30c1\u30e3\u30f3\u30cd\u30eb\u76e3\u8996\u306bAPI\u30ad\u30fc\u304c\u5fc5\u8981\u3067\u3059\u3002';
+      showNotice(
+        '\u30c1\u30e3\u30f3\u30cd\u30ebURL\u306e\u76e3\u8996\u306b\u306f YouTube Data API \u30ad\u30fc\u304c\u5fc5\u8981\u3067\u3059\uff08\u8a2d\u5b9a\u30bf\u30d6\uff09\u3002'
+      );
     }
-    addError.classList.add('info');
-    addError.hidden = false;
   }
 
   // Remove stale entries
@@ -341,10 +372,9 @@ async function parseAndPreview() {
       continue;
     }
     if (!youtubeApiKey) {
-      addError.textContent =
-        'API\u30ad\u30fc\u672a\u8a2d\u5b9a\u306e\u305f\u3081\u30d7\u30ec\u30a4\u30ea\u30b9\u30c8\u3092\u5c55\u958b\u3067\u304d\u307e\u305b\u3093\u3002';
-      addError.classList.add('info');
-      addError.hidden = false;
+      showNotice(
+        '\u30d7\u30ec\u30a4\u30ea\u30b9\u30c8\u306e\u5c55\u958b\u306b\u306f YouTube Data API \u30ad\u30fc\u304c\u5fc5\u8981\u3067\u3059\uff08\u8a2d\u5b9a\u30bf\u30d6\uff09\u3002'
+      );
       continue;
     }
     pendingPlaylists.add(plId);
@@ -369,8 +399,10 @@ async function parseAndPreview() {
       });
       await Promise.allSettled(fetches);
     } catch (err) {
-      addError.textContent = `\u30d7\u30ec\u30a4\u30ea\u30b9\u30c8\u5c55\u958b\u30a8\u30e9\u30fc: ${err.message}`;
-      addError.hidden = false;
+      showNotice(
+        `\u30d7\u30ec\u30a4\u30ea\u30b9\u30c8\u3092\u5c55\u958b\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f: ${err.message}`,
+        { kind: 'error' }
+      );
     } finally {
       pendingPlaylists.delete(plId);
     }
@@ -440,18 +472,16 @@ async function parseAndPreview() {
         if (revision !== previewRevision) {
           return;
         }
-        addError.textContent = err.message;
-        addError.hidden = false;
+        showNotice(`検索できませんでした: ${err.message}`, { kind: 'error' });
       } finally {
         if (sbLoading && revision === previewRevision) {
           sbLoading.hidden = true;
         }
       }
     } else {
-      addError.textContent =
-        '\u691c\u7d22\u306b\u306fAPI\u30ad\u30fc\u304c\u5fc5\u8981\u3067\u3059\u3002';
-      addError.classList.add('info');
-      addError.hidden = false;
+      showNotice(
+        '\u30ad\u30fc\u30ef\u30fc\u30c9\u691c\u7d22\u306b\u306f YouTube Data API \u30ad\u30fc\u304c\u5fc5\u8981\u3067\u3059\uff08\u8a2d\u5b9a\u30bf\u30d6\uff09\u3002URL \u306e\u8cbc\u308a\u4ed8\u3051\u306f\u30ad\u30fc\u306a\u3057\u3067\u4f7f\u3048\u307e\u3059\u3002'
+      );
     }
   } else if (!isSearchMode) {
     // Clear search results when switching back to URL mode
@@ -477,8 +507,14 @@ function renderPreviewList() {
 
   for (const plId of pendingPlaylists) {
     const loadingEl = document.createElement('div');
-    loadingEl.className = 'url-preview-loading';
-    loadingEl.textContent = `\u30d7\u30ec\u30a4\u30ea\u30b9\u30c8 ${plId.slice(0, 12)}... \u3092\u5c55\u958b\u4e2d...`;
+    loadingEl.className = 'url-preview-loading sb-loading';
+    const spinner = document.createElement('span');
+    spinner.className = 'spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+    loadingEl.append(
+      spinner,
+      `\u30d7\u30ec\u30a4\u30ea\u30b9\u30c8 ${plId.slice(0, 12)}\u2026 \u3092\u5c55\u958b\u4e2d`
+    );
     urlPreviewList.appendChild(loadingEl);
   }
 
@@ -494,6 +530,8 @@ function renderPreviewList() {
     checkbox.type = 'checkbox';
     checkbox.className = 'sb-result-check';
     checkbox.checked = entry.checked;
+    checkbox.disabled = entry.isDuplicate;
+    checkbox.setAttribute('aria-label', `${entry.title} を選択`);
     checkbox.addEventListener('change', () => {
       entry.checked = checkbox.checked;
       card.classList.toggle('selected', checkbox.checked);
@@ -543,10 +581,11 @@ function renderPreviewList() {
       badge.className = 'url-preview-duplicate';
       badge.textContent = '\u8ffd\u52a0\u6e08\u307f';
       card.appendChild(badge);
+      card.classList.add('is-duplicate');
     }
 
     card.addEventListener('click', (e) => {
-      if (e.target.closest('.sb-result-check')) {
+      if (e.target.closest('.sb-result-check') || entry.isDuplicate) {
         return;
       }
       checkbox.checked = !checkbox.checked;
@@ -561,35 +600,32 @@ function renderPreviewList() {
 
 // ── Add Bar ────────────────────────────────────────────────
 
+function getSelectedEntries() {
+  return [...previewMap.values()].filter((e) => e.checked && !e.isDuplicate);
+}
+
 function updateAddBar() {
-  const checkedCount = [...previewMap.values()].filter((e) => e.checked && !e.isDuplicate).length;
-  if (checkedCount > 0 || previewMap.size > 0) {
-    urlAddCount.textContent = `${checkedCount}\u4ef6\u9078\u629e\u4e2d`;
-    urlAddBar.hidden = false;
-  } else {
-    urlAddBar.hidden = true;
+  const checkedCount = getSelectedEntries().length;
+  urlAddBar.hidden = previewMap.size === 0;
+  urlAddCount.textContent = `${checkedCount} \u4ef6\u9078\u629e\u4e2d`;
+  urlAddSubmit.disabled = checkedCount === 0;
+  urlAddSubmit.textContent =
+    checkedCount > 1 ? `${checkedCount} \u672c\u3092\u8ffd\u52a0` : '\u8ffd\u52a0';
+  if (urlAddQueue) {
+    // A queue needs at least two videos to step through.
+    urlAddQueue.disabled = checkedCount < 2;
+  }
+  if (composerClear) {
+    composerClear.hidden = urlAddInput.value.length === 0;
   }
 }
 
-function submitSelected() {
+/** Reset the composer to its empty state. */
+function resetComposer() {
   previewRevision++;
+  clearTimeout(debounceTimer);
   if (sbLoading) {
     sbLoading.hidden = true;
-  }
-  let added = 0;
-  for (const entry of previewMap.values()) {
-    if (entry.checked && !entry.isDuplicate) {
-      createTile(entry.videoId);
-      added++;
-    }
-  }
-  if (added > 0) {
-    addError.textContent = `${added}\u4ef6\u8ffd\u52a0\u3057\u307e\u3057\u305f`;
-    addError.classList.add('info');
-    addError.hidden = false;
-    setTimeout(() => {
-      addError.hidden = true;
-    }, 3000);
   }
   urlAddInput.value = '';
   previewMap.clear();
@@ -597,11 +633,37 @@ function submitSelected() {
   if (searchFilters) {
     searchFilters.hidden = true;
   }
+  clearNotice();
   renderPreviewList();
   updateAddBar();
-  if (added > 0) {
-    onVideosChanged();
+}
+
+function submitSelected() {
+  const selected = getSelectedEntries();
+  for (const entry of selected) {
+    createTile(entry.videoId);
   }
+  resetComposer();
+  if (selected.length > 0) {
+    onVideosChanged();
+    showToast(
+      `${selected.length} \u672c\u306e\u52d5\u753b\u3092\u8ffd\u52a0\u3057\u307e\u3057\u305f\u3002`
+    );
+  }
+}
+
+/** Add the selected videos as one tile that plays them in order. */
+function submitSelectedAsQueue() {
+  const ids = getSelectedEntries().map((e) => e.videoId);
+  if (ids.length < 2) {
+    return;
+  }
+  createTile(ids[0], { queue: ids, queueIndex: 0 });
+  resetComposer();
+  onVideosChanged();
+  showToast(
+    `${ids.length} \u672c\u3092\u30ad\u30e5\u30fc\u3068\u3057\u3066 1 \u3064\u306e\u30bf\u30a4\u30eb\u306b\u8ffd\u52a0\u3057\u307e\u3057\u305f\u3002`
+  );
 }
 
 // ── Drag & Drop / Clipboard ────────────────────────────────
@@ -680,7 +742,10 @@ export function initInput() {
     if (debounceTimer) {
       clearTimeout(debounceTimer);
     }
-    addError.hidden = true;
+    clearNotice();
+    if (composerClear) {
+      composerClear.hidden = urlAddInput.value.length === 0;
+    }
 
     const val = urlAddInput.value.trim();
     if (!val) {
@@ -696,6 +761,33 @@ export function initInput() {
 
     debounceTimer = setTimeout(() => parseAndPreview(), 500);
   });
+
+  // Enter adds the selection (or runs the search now); Shift+Enter keeps the newline.
+  urlAddInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && urlAddInput.value) {
+      e.preventDefault();
+      e.stopPropagation();
+      resetComposer();
+      return;
+    }
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) {
+      return;
+    }
+    e.preventDefault();
+    if (getSelectedEntries().length > 0) {
+      submitSelected();
+      return;
+    }
+    clearTimeout(debounceTimer);
+    lastSearchQuery = '';
+    parseAndPreview();
+  });
+
+  composerClear?.addEventListener('click', () => {
+    resetComposer();
+    urlAddInput.focus();
+  });
+  urlAddQueue?.addEventListener('click', submitSelectedAsQueue);
 
   // Re-search when filters change
   if (sbDuration) {
@@ -729,7 +821,7 @@ export function initInput() {
   // Select all / deselect all
   urlAddSelectAll.addEventListener('click', () => {
     for (const entry of previewMap.values()) {
-      entry.checked = true;
+      entry.checked = !entry.isDuplicate;
     }
     renderPreviewList();
     updateAddBar();
@@ -752,70 +844,63 @@ export function initInput() {
         addedCount++;
       }
     }
-    if (addedCount > 0) {
-      loadDemoBtn.textContent = `\u2705 ${addedCount}\u4ef6\u8ffd\u52a0`;
-      setTimeout(() => {
-        loadDemoBtn.textContent = '\ud83c\udfac \u30c7\u30e2\u3092\u30ed\u30fc\u30c9';
-      }, 2000);
-    } else {
-      loadDemoBtn.textContent = '\u65e2\u306b\u8ffd\u52a0\u6e08\u307f';
-      setTimeout(() => {
-        loadDemoBtn.textContent = '\ud83c\udfac \u30c7\u30e2\u3092\u30ed\u30fc\u30c9';
-      }, 2000);
-    }
+    showToast(
+      addedCount > 0
+        ? `\u30c7\u30e2\u52d5\u753b\u3092 ${addedCount} \u672c\u8ffd\u52a0\u3057\u307e\u3057\u305f\u3002`
+        : '\u30c7\u30e2\u52d5\u753b\u306f\u3059\u3067\u306b\u8ffd\u52a0\u3055\u308c\u3066\u3044\u307e\u3059\u3002'
+    );
   });
 
-  // Drag and drop on grid
-  gridEl.addEventListener('dragover', (e) => {
+  // Drop a URL anywhere on the stage (the grid is inside #content, so one
+  // handler covers both and the text is only processed once).
+  const isExternalDrag = (e) =>
+    [...(e.dataTransfer?.types || [])].some((t) => t === 'text/plain' || t === 'text/uri-list');
+  contentEl.addEventListener('dragover', (e) => {
+    if (!isExternalDrag(e)) {
+      return;
+    }
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
     gridEl.classList.add('drag-over');
     dropHint.hidden = false;
   });
-  gridEl.addEventListener('dragleave', (e) => {
-    if (!gridEl.contains(e.relatedTarget)) {
+  contentEl.addEventListener('dragleave', (e) => {
+    if (!contentEl.contains(e.relatedTarget)) {
       gridEl.classList.remove('drag-over');
       dropHint.hidden = true;
     }
   });
-  gridEl.addEventListener('drop', (e) => {
+  contentEl.addEventListener('drop', async (e) => {
+    if (!isExternalDrag(e)) {
+      return;
+    }
     e.preventDefault();
     gridEl.classList.remove('drag-over');
     dropHint.hidden = true;
     const text = e.dataTransfer.getData('text/plain') || e.dataTransfer.getData('text/uri-list');
-    handleDroppedText(text);
-  });
-
-  // Drop on content area
-  contentEl.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'copy';
-    dropHint.hidden = false;
-  });
-  contentEl.addEventListener('dragleave', (e) => {
-    if (!contentEl.contains(e.relatedTarget)) {
-      dropHint.hidden = true;
-    }
-  });
-  contentEl.addEventListener('drop', (e) => {
-    e.preventDefault();
-    dropHint.hidden = true;
-    const text = e.dataTransfer.getData('text/plain') || e.dataTransfer.getData('text/uri-list');
-    handleDroppedText(text);
+    reportQuickAdd(await handleDroppedText(text));
   });
 
   // Clipboard paste (Ctrl+V outside input fields)
-  document.addEventListener('paste', (e) => {
-    const tag = e.target.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+  document.addEventListener('paste', async (e) => {
+    const target = e.target;
+    const tag = target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) {
       return;
     }
     const text = e.clipboardData?.getData('text/plain');
-    if (text) {
-      const added = handleDroppedText(text);
-      if (added > 0) {
-        e.preventDefault();
-      }
+    if (!text || !text.split(/\s+/).some((t) => parseYouTubeId(t) || parsePlaylistId(t))) {
+      return;
     }
+    e.preventDefault();
+    reportQuickAdd(await handleDroppedText(text));
   });
+}
+
+function reportQuickAdd(added) {
+  showToast(
+    added > 0
+      ? `${added} \u672c\u306e\u52d5\u753b\u3092\u8ffd\u52a0\u3057\u307e\u3057\u305f\u3002`
+      : '\u8ffd\u52a0\u3067\u304d\u308b\u65b0\u3057\u3044\u52d5\u753b\u306f\u3042\u308a\u307e\u305b\u3093\u3067\u3057\u305f\u3002'
+  );
 }

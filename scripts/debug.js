@@ -1,6 +1,6 @@
 /**
  * @file scripts/debug.js
- * @brief Debug panel setup and rendering.
+ * @brief Sync status chip (always on) and the sync diagnostics panel (on demand).
  */
 import { videos, playerStates, suspendedPlayers, SYNC_SETTINGS } from './state.js';
 import { getSuspensionReason, pickLeader, getStateLabel } from './sync.js';
@@ -10,180 +10,216 @@ const debugToggle = document.getElementById('debugToggle');
 const debugPanel = document.getElementById('debugPanel');
 const debugClose = document.getElementById('debugClose');
 const debugContent = document.getElementById('debugContent');
+const syncChipLabel = document.getElementById('syncChipLabel');
 
-// Debug panel polling — only runs while the panel is visible. The polling
-// loop used to fire every 500ms forever which kept the suspendedPlayers Map
-// being mutated even when the panel was hidden, and added GC pressure across
-// long-running sessions.
-let _debugPollerId = null;
-function startDebugPoller() {
-  if (_debugPollerId !== null) {
-    return;
+const CHIP_UPDATE_INTERVAL_MS = 1000;
+const PANEL_UPDATE_INTERVAL_MS = 500;
+
+const HEALTH_LABEL = {
+  idle: '待機中',
+  solo: '1 本のみ',
+  ok: '同期 良好',
+  warn: '要調整',
+  bad: '同期ずれ',
+};
+
+/**
+ * Classify a drift (seconds) against the configured tolerance.
+ * @param {number} driftSec
+ * @returns {'ok'|'warn'|'bad'}
+ */
+function classifyDrift(driftSec) {
+  const tolerance = SYNC_SETTINGS.toleranceMs / 1000;
+  if (driftSec <= tolerance) {
+    return 'ok';
   }
-  _debugPollerId = setInterval(updateDebugPanel, 500);
-  updateDebugPanel();
-}
-function stopDebugPoller() {
-  if (_debugPollerId !== null) {
-    clearInterval(_debugPollerId);
-    _debugPollerId = null;
-  }
-}
-
-function setupDebugPanel() {
-  debugToggle.addEventListener('click', () => {
-    debugPanel.hidden = !debugPanel.hidden;
-    if (debugPanel.hidden) {
-      stopDebugPoller();
-    } else {
-      startDebugPoller();
-    }
-  });
-
-  debugClose.addEventListener('click', () => {
-    debugPanel.hidden = true;
-    stopDebugPoller();
-  });
-
-  // Stop polling when the window is hidden (further reduces background work).
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      stopDebugPoller();
-    } else if (!debugPanel.hidden) {
-      startDebugPoller();
-    }
-  });
+  return driftSec <= tolerance * 2 ? 'warn' : 'bad';
 }
 
-function updateDebugPanel() {
-  if (debugPanel.hidden) {
-    return;
-  }
-
-  const now = Date.now();
-  let html = renderLiveProbeDebugHtml(getLiveProbeSnapshot());
-  html += '<div class="health-summary">';
-
-  // Calculate overall sync health
+/**
+ * Read the current sync health without side effects.
+ * @param {number} now
+ */
+function readSyncHealth(now) {
   const activeEntries = [];
   const rejoinQueue = [];
-
   for (const v of videos) {
     const win = v.iframe?.contentWindow;
     if (!win) {
       continue;
     }
-    const record = playerStates.get(win);
-    const suspension = getSuspensionReason(record, now);
-    if (suspension) {
-      const previous = suspendedPlayers.get(win);
-      if (!previous || previous.reason !== suspension) {
-        suspendedPlayers.set(win, { since: now, reason: suspension });
-      }
-      rejoinQueue.push({ v, rec: record, win, reason: suspension });
+    const rec = playerStates.get(win);
+    const reason = getSuspensionReason(rec, now);
+    if (reason) {
+      rejoinQueue.push({ v, rec, win, reason });
     } else {
-      if (suspendedPlayers.has(win)) {
-        suspendedPlayers.delete(win);
-      }
-      activeEntries.push({ v, rec: record, win });
+      activeEntries.push({ v, rec, win });
     }
   }
-
   const leaderEntry = pickLeader(activeEntries);
-  let healthColor = '#b00020'; // red
-  let healthStatus = '未同期';
-
-  if (leaderEntry && activeEntries.length > 0) {
-    const totalDrift = activeEntries.reduce((sum, entry) => {
-      if (entry.v === leaderEntry.v) {
-        return sum;
+  const drifts = [];
+  if (leaderEntry && typeof leaderEntry.rec?.time === 'number') {
+    for (const entry of activeEntries) {
+      if (entry.v === leaderEntry.v || typeof entry.rec?.time !== 'number') {
+        continue;
       }
-      const record = entry.rec;
-      if (!record || typeof record.time !== 'number') {
-        return sum;
-      }
-      return sum + Math.abs(record.time - leaderEntry.rec.time);
-    }, 0);
-
-    const avgDrift = totalDrift / Math.max(1, activeEntries.length - 1);
-    const maxDrift = Math.max(
-      ...activeEntries.map((entry) => {
-        if (entry.v === leaderEntry.v) {
-          return 0;
-        }
-        const record = entry.rec;
-        if (!record || typeof record.time !== 'number') {
-          return 0;
-        }
-        return Math.abs(record.time - leaderEntry.rec.time);
-      })
-    );
-
-    if (maxDrift <= SYNC_SETTINGS.toleranceMs / 1000) {
-      healthColor = '#059669'; // green
-      healthStatus = '良好';
-    } else if (maxDrift <= (SYNC_SETTINGS.toleranceMs / 1000) * 2) {
-      healthColor = '#d97706'; // yellow
-      healthStatus = '要調整';
-    } else {
-      healthColor = '#dc2626'; // red
-      healthStatus = '同期ずれ';
+      drifts.push(Math.abs(entry.rec.time - leaderEntry.rec.time));
     }
+  }
+  let health = 'idle';
+  if (videos.length === 1) {
+    health = 'solo';
+  } else if (drifts.length > 0) {
+    health = classifyDrift(Math.max(...drifts));
+  }
+  const avgDrift = drifts.length ? drifts.reduce((a, b) => a + b, 0) / drifts.length : 0;
+  const maxDrift = drifts.length ? Math.max(...drifts) : 0;
+  return { activeEntries, rejoinQueue, leaderEntry, health, avgDrift, maxDrift };
+}
 
-    html += `<div class="health-indicator" style="color: ${healthColor}">同期状態: ${healthStatus}</div>`;
-    html += `<div class="health-metrics">平均ドリフト: ${avgDrift.toFixed(2)}s, 最大ドリフト: ${maxDrift.toFixed(2)}s</div>`;
-    html += `<div class="health-metrics">アクティブ動画: ${activeEntries.length}, 待機中: ${rejoinQueue.length}</div>`;
+// ── Status chip ────────────────────────────────────────────
+
+let _lastChipState = '';
+function updateSyncChip() {
+  if (document.hidden || !debugToggle) {
+    return;
+  }
+  const { health, maxDrift } = readSyncHealth(Date.now());
+  const label =
+    health === 'warn' || health === 'bad'
+      ? `${HEALTH_LABEL[health]} ${maxDrift.toFixed(1)}s`
+      : HEALTH_LABEL[health];
+  const key = `${health}|${label}`;
+  if (key === _lastChipState) {
+    return;
+  }
+  _lastChipState = key;
+  debugToggle.dataset.state = health;
+  if (syncChipLabel) {
+    syncChipLabel.textContent = label;
+  }
+  debugToggle.title = `同期: ${label}（クリックで診断パネル）`;
+}
+
+// ── Diagnostics panel ──────────────────────────────────────
+
+let _panelPollerId = null;
+function startPanelPoller() {
+  if (_panelPollerId !== null) {
+    return;
+  }
+  _panelPollerId = setInterval(updateDebugPanel, PANEL_UPDATE_INTERVAL_MS);
+  updateDebugPanel();
+}
+function stopPanelPoller() {
+  if (_panelPollerId !== null) {
+    clearInterval(_panelPollerId);
+    _panelPollerId = null;
+  }
+}
+
+/** @returns {boolean} */
+export function isDebugPanelOpen() {
+  return Boolean(debugPanel && !debugPanel.hidden);
+}
+
+/**
+ * Open or close the diagnostics panel. Polling runs only while it is open.
+ * @param {boolean} open
+ */
+export function setDebugPanelOpen(open) {
+  if (!debugPanel) {
+    return;
+  }
+  debugPanel.hidden = !open;
+  debugToggle?.setAttribute('aria-expanded', String(open));
+  if (open) {
+    startPanelPoller();
   } else {
-    html += `<div class="health-indicator" style="color: ${healthColor}">${healthStatus}</div>`;
-    html += '<div class="health-metrics">動画を追加して再生を開始してください</div>';
+    stopPanelPoller();
+  }
+}
+
+function updateDebugPanel() {
+  if (!isDebugPanelOpen()) {
+    return;
+  }
+  const now = Date.now();
+  const { activeEntries, rejoinQueue, leaderEntry, health, avgDrift, maxDrift } =
+    readSyncHealth(now);
+
+  // Track suspension start times only while someone is looking at them.
+  for (const { win, reason } of rejoinQueue) {
+    const previous = suspendedPlayers.get(win);
+    if (!previous || previous.reason !== reason) {
+      suspendedPlayers.set(win, { since: now, reason });
+    }
+  }
+  for (const { win } of activeEntries) {
+    suspendedPlayers.delete(win);
   }
 
-  html +=
-    '</div><table class="debug-table"><thead><tr><th>ID</th><th>Time</th><th>State</th><th>Drift</th><th>Health</th><th>Last Update</th><th>Last Seek</th></tr></thead><tbody>';
+  let html = renderLiveProbeDebugHtml(getLiveProbeSnapshot());
+  html += '<div class="health-summary">';
+  if (videos.length === 0) {
+    html += `<div class="health-indicator" data-health="idle">${HEALTH_LABEL.idle}</div>`;
+    html += '<div class="health-metrics">動画を追加して再生を始めると、状態が表示されます。</div>';
+  } else {
+    html += `<div class="health-indicator" data-health="${health}">同期状態: ${HEALTH_LABEL[health]}</div>`;
+    html += `<div class="health-metrics">平均ドリフト ${avgDrift.toFixed(2)}s ／ 最大 ${maxDrift.toFixed(2)}s ／ 許容 ${(SYNC_SETTINGS.toleranceMs / 1000).toFixed(2)}s</div>`;
+    html += `<div class="health-metrics">同期中 ${activeEntries.length} 本 ／ 待機中 ${rejoinQueue.length} 本</div>`;
+  }
+  html += '</div>';
 
-  if (leaderEntry) {
-    videos.forEach((v) => {
-      const rec = playerStates.get(v.iframe.contentWindow) || {};
-      const time = rec.time !== undefined ? rec.time.toFixed(2) : 'N/A';
-      const stateLabel = rec.state !== undefined ? getStateLabel(rec.state) : 'N/A';
-      const lastUpdate = rec.lastUpdate ? new Date(rec.lastUpdate).toLocaleTimeString() : 'N/A';
-      const lastSeekAt = rec.lastSeekAt ? new Date(rec.lastSeekAt).toLocaleTimeString() : 'N/A';
-
-      let drift = 'N/A';
-      let healthIndicator = '\u{1F534}'; // red circle
-
-      if (leaderEntry.v === v) {
+  if (videos.length > 0) {
+    html +=
+      '<table class="debug-table"><thead><tr><th></th><th>ID</th><th>時刻</th><th>状態</th><th>ずれ</th><th>最終更新</th><th>最終シーク</th></tr></thead><tbody>';
+    for (const v of videos) {
+      const rec = playerStates.get(v.iframe?.contentWindow) || {};
+      const time = typeof rec.time === 'number' ? rec.time.toFixed(2) : '—';
+      const stateLabel = rec.state !== undefined ? getStateLabel(rec.state) : '—';
+      const lastUpdate = rec.lastUpdate ? new Date(rec.lastUpdate).toLocaleTimeString() : '—';
+      const lastSeekAt = rec.lastSeekAt ? new Date(rec.lastSeekAt).toLocaleTimeString() : '—';
+      let drift = '—';
+      let dot = 'idle';
+      if (leaderEntry?.v === v) {
         drift = '基準';
-        healthIndicator = '\u{1F7E2}'; // green circle
-      } else if (rec.time !== undefined && leaderEntry.rec.time !== undefined) {
+        dot = 'ok';
+      } else if (typeof rec.time === 'number' && typeof leaderEntry?.rec?.time === 'number') {
         const driftSec = rec.time - leaderEntry.rec.time;
         drift = `${driftSec >= 0 ? '+' : ''}${driftSec.toFixed(2)}s`;
-
-        const absDrift = Math.abs(driftSec);
-        if (absDrift <= SYNC_SETTINGS.toleranceMs / 1000) {
-          healthIndicator = '\u{1F7E2}'; // green
-        } else if (absDrift <= (SYNC_SETTINGS.toleranceMs / 1000) * 2) {
-          healthIndicator = '\u{1F7E1}'; // yellow
-        } else {
-          healthIndicator = '\u{1F534}'; // red
-        }
+        dot = classifyDrift(Math.abs(driftSec));
       }
-
-      html += `<tr><td>${v.id.slice(0, 11)}</td><td>${time}</td><td>${stateLabel}</td><td>${drift}</td><td>${healthIndicator}</td><td>${lastUpdate}</td><td>${lastSeekAt}</td></tr>`;
-    });
+      html += `<tr><td><span class="health-dot" data-health="${dot}"></span></td><td>${v.id.slice(0, 11)}</td><td class="num">${time}</td><td>${stateLabel}</td><td class="num">${drift}</td><td class="num">${lastUpdate}</td><td class="num">${lastSeekAt}</td></tr>`;
+    }
+    html += '</tbody></table>';
   }
-
-  html += '</tbody></table>';
   debugContent.innerHTML = html;
+}
+
+function setupDebugPanel() {
+  debugToggle?.addEventListener('click', () => {
+    setDebugPanelOpen(!isDebugPanelOpen());
+  });
+  debugClose?.addEventListener('click', () => {
+    setDebugPanelOpen(false);
+    debugToggle?.focus();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      stopPanelPoller();
+    } else if (isDebugPanelOpen()) {
+      startPanelPoller();
+    }
+  });
+  setInterval(updateSyncChip, CHIP_UPDATE_INTERVAL_MS);
+  updateSyncChip();
 }
 
 export function initDebugPanel() {
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => {
-      setupDebugPanel();
-    });
+    document.addEventListener('DOMContentLoaded', setupDebugPanel);
   } else {
     setupDebugPanel();
   }
-  // Polling starts on demand when the user opens the panel.
 }

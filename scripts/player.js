@@ -16,6 +16,52 @@ import {
   youtubeApiKey,
 } from './state.js';
 import { getTileIdForIframe, recordProbeEvent } from './live-probe.js';
+import { icon } from './icons.js';
+
+/**
+ * Build an icon-only tile button with an accessible label.
+ * @param {string} className
+ * @param {string} iconName
+ * @param {string} label
+ * @returns {HTMLButtonElement}
+ */
+function makeTileButton(className, iconName, label) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = className;
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
+  btn.appendChild(icon(iconName, 'icon-sm'));
+  return btn;
+}
+
+/**
+ * Reflect a tile's sync group on its badge and flag.
+ * @param {HTMLElement|null} tile
+ * @param {string|null} groupId
+ */
+export function applySyncGroupUI(tile, groupId) {
+  if (!tile) {
+    return;
+  }
+  if (groupId) {
+    tile.dataset.syncGroup = groupId;
+  } else {
+    delete tile.dataset.syncGroup;
+  }
+  const badge = tile.querySelector('.tile-sync-badge');
+  if (badge) {
+    badge.textContent = groupId ? `同期 ${groupId}` : '独立';
+    badge.classList.toggle('no-sync', !groupId);
+    badge.title = groupId
+      ? `同期グループ ${groupId}（クリックで切替）`
+      : '同期しない（クリックでグループに参加）';
+  }
+  const flag = tile.querySelector('.tile-flag-sync');
+  if (flag) {
+    flag.textContent = groupId || '';
+  }
+}
 
 // Layout callbacks injected from main.js via initPlayer()
 let _deps = {};
@@ -434,6 +480,12 @@ async function fetchVideoMeta(videoId, titleEl, bodyEl) {
     const entry = videos.find((v) => v.infoBodyEl === bodyEl && v.id === videoId);
     if (entry) {
       entry.meta = { title: data.title, author: data.author_name };
+      if (entry.searchChannelBtn) {
+        entry.searchChannelBtn.hidden = !data.author_name;
+      }
+      if (entry.infoHeaderEl && data.title) {
+        entry.infoHeaderEl.setAttribute('aria-label', `${data.title} — 動画の情報`);
+      }
     }
     titleEl.textContent = data.title || videoId;
     bodyEl.innerHTML = '';
@@ -520,33 +572,37 @@ function ensureQueueControls(videoEntry) {
   ) {
     return;
   }
-  const tile = videoEntry.tile;
-  const frameWrap = tile.querySelector('.frame-wrap');
   const queueBar = document.createElement('div');
   queueBar.className = 'tile-queue-bar';
+  queueBar.setAttribute('role', 'group');
+  queueBar.setAttribute('aria-label', '\u30AD\u30E5\u30FC');
 
-  const qPrevBtn = document.createElement('button');
-  qPrevBtn.className = 'tile-action-btn queue-prev-btn';
-  qPrevBtn.textContent = '\u25C0';
-  qPrevBtn.title = '\u524D\u306E\u52D5\u753B';
-  qPrevBtn.disabled = videoEntry.queueIndex <= 0;
-  qPrevBtn.addEventListener('click', () => queuePrev(videoEntry));
+  const qPrevBtn = makeTileButton(
+    'tile-action-btn queue-prev-btn',
+    'skip-prev',
+    '\u30AD\u30E5\u30FC\u306E\u524D\u306E\u52D5\u753B'
+  );
+  qPrevBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    queuePrev(videoEntry);
+  });
 
   const qIndicator = document.createElement('span');
   qIndicator.className = 'queue-indicator';
-  qIndicator.textContent = `${videoEntry.queueIndex + 1} / ${videoEntry.queue.length}`;
 
-  const qNextBtn = document.createElement('button');
-  qNextBtn.className = 'tile-action-btn queue-next-btn';
-  qNextBtn.textContent = '\u25B6';
-  qNextBtn.title = '\u6B21\u306E\u52D5\u753B';
-  qNextBtn.disabled = videoEntry.queueIndex >= videoEntry.queue.length - 1;
-  qNextBtn.addEventListener('click', () => advanceQueue(videoEntry));
+  const qNextBtn = makeTileButton(
+    'tile-action-btn queue-next-btn',
+    'skip-next',
+    '\u30AD\u30E5\u30FC\u306E\u6B21\u306E\u52D5\u753B'
+  );
+  qNextBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    advanceQueue(videoEntry);
+  });
 
-  queueBar.appendChild(qPrevBtn);
-  queueBar.appendChild(qIndicator);
-  queueBar.appendChild(qNextBtn);
-  tile.insertBefore(queueBar, frameWrap);
+  queueBar.append(qPrevBtn, qIndicator, qNextBtn);
+  // The queue lives in the playback row; fall back to the tile if there is no bar.
+  (videoEntry.controlBar?.row || videoEntry.tile).appendChild(queueBar);
   updateQueueUI(videoEntry);
 }
 
@@ -652,41 +708,53 @@ export function createTile(videoId, options = {}) {
 
   const initialGroupId = options.syncGroupId ?? null;
 
-  // Sync group badge (Phase 3-1)
-  const syncBadge = document.createElement('div');
-  syncBadge.className = 'tile-sync-badge' + (initialGroupId ? '' : ' no-sync');
-  syncBadge.textContent = initialGroupId || '独立';
-  syncBadge.title = '同期グループ';
+  // Persistent flags: visible while the hover chrome is hidden.
+  const flags = document.createElement('div');
+  flags.className = 'tile-flags';
+  flags.setAttribute('aria-hidden', 'true');
+  const flagAudio = document.createElement('span');
+  flagAudio.className = 'tile-flag tile-flag-audio';
+  flagAudio.appendChild(icon('volume', 'icon-sm'));
+  const flagSync = document.createElement('span');
+  flagSync.className = 'tile-flag tile-flag-sync';
+  const flagLive = document.createElement('span');
+  flagLive.className = 'tile-flag tile-flag-live';
+  flagLive.textContent = 'LIVE';
+  flags.append(flagAudio, flagSync, flagLive);
 
-  // Action buttons container (Phase 1-3 + existing remove)
+  // Top bar: tile management (order, sync group, offset, actions).
+  const topbar = document.createElement('div');
+  topbar.className = 'tile-topbar';
+
+  const syncBadge = document.createElement('button');
+  syncBadge.type = 'button';
+  syncBadge.className = 'tile-sync-badge';
+
   const actions = document.createElement('div');
   actions.className = 'tile-actions';
 
-  // NOTE: タイル並び替えは既存の tile-drag-handle (D&D) が担当するため
-  // ← / → ボタンは廃止 (アクション数削減)。
-  // YouTube で開くボタンは低頻度のため動画情報パネル(展開時)からアクセス可能。
-
-  const zoomBtn = document.createElement('button');
-  zoomBtn.className = 'tile-action-btn';
-  zoomBtn.textContent = '🔍';
-  zoomBtn.title = 'ズームビュー';
-  zoomBtn.addEventListener('click', () => {
+  const zoomBtn = makeTileButton('tile-action-btn tile-zoom-btn', 'zoom', 'ズームビュー');
+  zoomBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
     _deps.toggleZoomPanel(videoEntry);
   });
 
-  const audioBtn = document.createElement('button');
-  audioBtn.className = 'tile-action-btn tile-audio-btn';
-  audioBtn.textContent = '\u{1F508}';
-  audioBtn.title = 'オーディオマスターに設定';
-  audioBtn.addEventListener('click', () => _deps.setAudioFocus(videoEntry));
+  const audioBtn = makeTileButton(
+    'tile-action-btn tile-audio-btn',
+    'volume-off',
+    'オーディオマスターに設定/解除'
+  );
+  audioBtn.setAttribute('aria-pressed', 'false');
+  audioBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    _deps.setAudioFocus(videoEntry);
+  });
 
-  const focusBtn = document.createElement('button');
-  focusBtn.className = 'tile-action-btn tile-focus-btn';
-  focusBtn.innerHTML =
-    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' +
-    '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/>' +
-    '<line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
-  focusBtn.title = 'フォーカスモード（この動画を最大化）';
+  const focusBtn = makeTileButton(
+    'tile-action-btn tile-focus-btn',
+    'focus',
+    'フォーカス表示（この動画を最大化）'
+  );
   focusBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     if (_deps.toggleFocusMode) {
@@ -697,11 +765,7 @@ export function createTile(videoId, options = {}) {
   // Double-click on tile → focus mode (SP-021/F-11)
   tile.addEventListener('dblclick', (e) => {
     // Ignore double-click on action buttons, inputs, or info panels
-    if (
-      e.target.closest(
-        '.tile-actions, .tile-info, .tile-info-header, .tile-offset-control, .tile-drag-handle, .tile-resize-handle, .tile-control-bar'
-      )
-    ) {
+    if (e.target.closest('.tile-topbar, .tile-info, .tile-resize-handle, .tile-control-bar')) {
       return;
     }
     if (_deps.toggleFocusMode) {
@@ -709,44 +773,58 @@ export function createTile(videoId, options = {}) {
     }
   });
 
-  const removeBtn = document.createElement('button');
-  removeBtn.className = 'tile-action-btn tile-remove';
-  removeBtn.textContent = '✕';
-  removeBtn.title = 'この動画を削除';
-  removeBtn.addEventListener('click', () => removeVideo(videoEntry.id, tile));
+  const removeBtn = makeTileButton('tile-action-btn tile-remove', 'x', 'この動画を削除');
+  removeBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    removeVideo(videoEntry.id, tile);
+  });
 
-  actions.appendChild(focusBtn);
-  actions.appendChild(audioBtn);
-  actions.appendChild(zoomBtn);
-  actions.appendChild(removeBtn);
+  actions.append(focusBtn, audioBtn, zoomBtn, removeBtn);
 
-  // Info header (collapsible, Phase 2-1)
-  const infoHeader = document.createElement('div');
+  // Title doubles as the information toggle; it lives in the playback row.
+  const infoHeader = document.createElement('button');
+  infoHeader.type = 'button';
   infoHeader.className = 'tile-info-header';
+  infoHeader.setAttribute('aria-expanded', 'false');
+  infoHeader.title = '動画の情報を表示';
   const infoTitle = document.createElement('span');
   infoTitle.className = 'tile-info-title';
   infoTitle.textContent = videoId;
   const infoToggleIcon = document.createElement('span');
   infoToggleIcon.className = 'tile-info-toggle';
-  infoToggleIcon.textContent = '▼';
-  infoHeader.appendChild(infoTitle);
-  infoHeader.appendChild(infoToggleIcon);
+  infoToggleIcon.appendChild(icon('chevron-up', 'icon-sm'));
+  infoHeader.append(infoTitle, infoToggleIcon);
 
-  // Info body (hidden by default)
+  // Info panel (opens above the playback row)
   const infoPanel = document.createElement('div');
   infoPanel.className = 'tile-info';
+  const infoPanelId = `tile-info-${tileId}`;
+  infoPanel.id = infoPanelId;
+  infoHeader.setAttribute('aria-controls', infoPanelId);
   const infoBody = document.createElement('div');
   infoBody.className = 'tile-info-body';
-  infoBody.innerHTML = '<em>読み込み中...</em>';
+  infoBody.innerHTML = '<em>読み込み中…</em>';
   infoPanel.appendChild(infoBody);
 
-  // Low-frequency action: YouTubeで開く (情報パネル内に配置してタイル常時表示から除外)
+  // Low-frequency actions stay in the information panel.
   const infoActions = document.createElement('div');
   infoActions.className = 'tile-info-actions';
+  const searchChannelBtn = document.createElement('button');
+  searchChannelBtn.type = 'button';
+  searchChannelBtn.className = 'tile-info-action-btn tile-info-search-channel';
+  searchChannelBtn.append(icon('search', 'icon-sm'), 'このチャンネルを検索');
+  searchChannelBtn.hidden = true;
+  searchChannelBtn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const author = videoEntry.meta?.author;
+    if (author) {
+      document.dispatchEvent(new CustomEvent('holosync:search', { detail: { query: author } }));
+    }
+  });
   const popoutLink = document.createElement('button');
   popoutLink.type = 'button';
   popoutLink.className = 'tile-info-action-btn';
-  popoutLink.textContent = 'YouTubeで開く';
+  popoutLink.append(icon('external', 'icon-sm'), 'YouTubeで開く');
   popoutLink.addEventListener('click', (event) => {
     event.stopPropagation();
     const currentId = videoEntry.id;
@@ -761,59 +839,57 @@ export function createTile(videoId, options = {}) {
       );
     }
   });
-  infoActions.appendChild(popoutLink);
+  infoActions.append(popoutLink, searchChannelBtn);
   infoPanel.appendChild(infoActions);
 
-  infoHeader.addEventListener('click', () => {
+  infoHeader.addEventListener('click', (e) => {
+    e.stopPropagation();
     const isOpen = infoPanel.classList.toggle('open');
     infoHeader.classList.toggle('info-open', isOpen);
-    infoToggleIcon.textContent = isOpen ? '▲' : '▼';
+    infoHeader.setAttribute('aria-expanded', String(isOpen));
+    infoHeader.title = isOpen ? '動画の情報を閉じる' : '動画の情報を表示';
   });
 
   // Offset control (Phase 3-3)
-  const offsetControl = document.createElement('div');
+  const offsetControl = document.createElement('label');
   offsetControl.className = 'tile-offset-control';
+  offsetControl.title = '同期の基準からのずれ（ミリ秒）。正の値で先行、負の値で遅らせます。';
   const offsetInput = document.createElement('input');
   offsetInput.type = 'number';
   offsetInput.className = 'tile-offset-input';
   offsetInput.value = String(options.offsetMs ?? 0);
   offsetInput.step = '100';
   offsetInput.placeholder = '0';
-  offsetInput.title = 'リーダーからのオフセット (ms)';
+  offsetInput.setAttribute('aria-label', '同期オフセット（ミリ秒）');
   const offsetLabel = document.createElement('span');
   offsetLabel.className = 'tile-offset-label';
   offsetLabel.textContent = 'ms';
-  offsetControl.appendChild(offsetInput);
-  offsetControl.appendChild(offsetLabel);
+  offsetControl.append(offsetInput, offsetLabel);
 
-  // Phase 5: Resize handle
-  const resizeHandle = document.createElement('div');
-  resizeHandle.className = 'tile-resize-handle';
-  resizeHandle.textContent = '⤡';
-  resizeHandle.title = 'Resize (free layout only)';
-
-  // Phase 5: Drag handle
+  // Drag handle (reorder in grid layouts, move in free layout)
   const dragHandle = document.createElement('div');
   dragHandle.className = 'tile-drag-handle';
-  dragHandle.textContent = '⋮⋮';
-  dragHandle.title = 'ドラッグで並び替え / free mode で移動';
+  dragHandle.title = 'ドラッグで並び替え（フリー配置では移動）';
+  dragHandle.appendChild(icon('grip', 'icon-sm'));
+
+  const topbarSpacer = document.createElement('span');
+  topbarSpacer.className = 'tile-topbar-spacer';
+  topbar.append(dragHandle, syncBadge, offsetControl, topbarSpacer, actions);
+
+  // Resize handle (free layout only)
+  const resizeHandle = document.createElement('div');
+  resizeHandle.className = 'tile-resize-handle';
+  resizeHandle.title = 'ドラッグでサイズ変更';
+  resizeHandle.appendChild(icon('resize', 'icon-sm'));
 
   // Size badge (shown during resize)
   const sizeBadge = document.createElement('div');
   sizeBadge.className = 'tile-size-badge';
   sizeBadge.style.display = 'none';
 
-  frameWrap.appendChild(thumbnail);
-  frameWrap.appendChild(iframe);
-  frameWrap.appendChild(infoHeader);
-  frameWrap.appendChild(infoPanel);
-  tile.appendChild(syncBadge);
-  tile.appendChild(actions);
-  tile.appendChild(offsetControl);
-  tile.appendChild(dragHandle);
-  tile.appendChild(resizeHandle);
-  tile.appendChild(sizeBadge);
-  tile.appendChild(frameWrap);
+  frameWrap.append(thumbnail, iframe);
+  tile.append(frameWrap, flags, topbar, infoPanel, resizeHandle, sizeBadge);
+  applySyncGroupUI(tile, initialGroupId);
 
   _deps.gridEl.appendChild(tile);
 
@@ -831,6 +907,8 @@ export function createTile(videoId, options = {}) {
     tileHeight: options.tileHeight ?? null,
     infoTitleEl: infoTitle,
     infoBodyEl: infoBody,
+    infoHeaderEl: infoHeader,
+    searchChannelBtn,
     metaDescription: '',
     lastHistorySavedAt: 0,
     lastHistorySavedPosition: 0,
@@ -858,6 +936,8 @@ export function createTile(videoId, options = {}) {
   // Per-tile YouTube-style control bar (F-07)
   if (_deps.createTileControlBar) {
     _deps.createTileControlBar(videoEntry);
+  } else {
+    tile.appendChild(infoHeader);
   }
 
   _deps.syncTileOrderDom();

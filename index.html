@@ -1,11 +1,24 @@
 <!doctype html>
-<html lang="ja">
+<html lang="ja" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>HoloSync - Web App</title>
-    <link rel="stylesheet" href="styles/main.css" />
+    <meta name="color-scheme" content="dark light" />
+    <title>HoloSync</title>
+    <link rel="stylesheet" href="styles/tokens.css" />
+    <link rel="stylesheet" href="styles/base.css" />
+    <link rel="stylesheet" href="styles/shell.css" />
+    <link rel="stylesheet" href="styles/stage.css" />
+    <link rel="stylesheet" href="styles/panels.css" />
     <script>
+      // Apply the stored theme before first paint (ui.js keeps this key in step).
+      try {
+        if (localStorage.getItem('holosync:theme') === 'light') {
+          document.documentElement.setAttribute('data-theme', 'light');
+        }
+      } catch (_) {
+        // storage unavailable: keep the default theme
+      }
       // Electron環境ではconfirm()後にwebContentsのフォーカスが失われるため、
       // Electron dialog APIで置き換える
       if (window.electronDialog) {
@@ -13,129 +26,595 @@
       }
     </script>
   </head>
-  <body>
-    <aside class="sidebar" id="sidebar">
-      <header class="brand">
-        <button id="sidebarToggle" class="sidebar-toggle" title="メニューを折りたたむ">
-          <span class="toggle-icon">◀</span>
+  <body class="app-booting">
+    <svg class="icon-sprite" aria-hidden="true" focusable="false">
+      <symbol id="i-logo" viewBox="0 0 24 24">
+        <path d="M20.5 9A9 9 0 0 0 5.6 5.6L3 8" />
+        <path d="M3 3v5h5" />
+        <path d="M3.5 15a9 9 0 0 0 14.9 3.4L21 16" />
+        <path d="M21 21v-5h-5" />
+        <path d="M10 8.8v6.4l5.4-3.2z" fill="currentColor" stroke="none" />
+      </symbol>
+      <symbol id="i-play" viewBox="0 0 24 24">
+        <path d="M8 5v14l11-7z" fill="currentColor" stroke="none" />
+      </symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24">
+        <path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor" stroke="none" />
+      </symbol>
+      <symbol id="i-volume" viewBox="0 0 24 24">
+        <path d="M3 9v6h4l5 5V4L7 9H3z" fill="currentColor" stroke="none" />
+        <path d="M16 9a4 4 0 0 1 0 6" />
+        <path d="M18.5 6.5a8 8 0 0 1 0 11" />
+      </symbol>
+      <symbol id="i-volume-off" viewBox="0 0 24 24">
+        <path d="M3 9v6h4l5 5V4L7 9H3z" fill="currentColor" stroke="none" />
+        <path d="M16 9l5 6M21 9l-5 6" />
+      </symbol>
+      <symbol id="i-sync" viewBox="0 0 24 24">
+        <path d="M1 4v6h6" />
+        <path d="M23 20v-6h-6" />
+        <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10M23 14l-4.64 4.36A9 9 0 0 1 3.51 15" />
+      </symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></symbol>
+      <symbol id="i-panel-left" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <path d="M9 4v16M16 10l-2 2 2 2" />
+      </symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path
+          d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+        />
+      </symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24">
+        <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="7" />
+        <path d="M21 21l-4.3-4.3" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7" /></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24">
+        <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+      </symbol>
+      <symbol id="i-more" viewBox="0 0 24 24">
+        <g fill="currentColor" stroke="none">
+          <circle cx="5" cy="12" r="1.6" />
+          <circle cx="12" cy="12" r="1.6" />
+          <circle cx="19" cy="12" r="1.6" />
+        </g>
+      </symbol>
+      <symbol id="i-chevron-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></symbol>
+      <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" /></symbol>
+      <symbol id="i-contain" viewBox="0 0 24 24">
+        <rect x="3" y="3" width="18" height="18" rx="2" />
+        <rect x="6.5" y="8.5" width="11" height="7" rx="1" />
+      </symbol>
+      <symbol id="i-cover" viewBox="0 0 24 24">
+        <rect x="3" y="3" width="18" height="18" rx="2" fill="currentColor" />
+      </symbol>
+      <symbol id="i-quickfit" viewBox="0 0 24 24">
+        <path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6" />
+      </symbol>
+      <symbol id="i-focus" viewBox="0 0 24 24">
+        <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+      </symbol>
+      <symbol id="i-zoom" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="7" />
+        <path d="M21 21l-4.3-4.3M11 8v6M8 11h6" />
+      </symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24">
+        <path d="M4 6h8M16 6h4M4 12h3M11 12h9M4 18h10M18 18h2" />
+        <circle cx="14" cy="6" r="2" />
+        <circle cx="9" cy="12" r="2" />
+        <circle cx="16" cy="18" r="2" />
+      </symbol>
+      <symbol id="i-feed" viewBox="0 0 24 24">
+        <path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16" />
+        <circle cx="5" cy="19" r="1.6" fill="currentColor" stroke="none" />
+      </symbol>
+      <symbol id="i-info" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 11v6M12 7.5h.01" />
+      </symbol>
+      <symbol id="i-grip" viewBox="0 0 24 24">
+        <g fill="currentColor" stroke="none">
+          <circle cx="9" cy="6" r="1.5" />
+          <circle cx="15" cy="6" r="1.5" />
+          <circle cx="9" cy="12" r="1.5" />
+          <circle cx="15" cy="12" r="1.5" />
+          <circle cx="9" cy="18" r="1.5" />
+          <circle cx="15" cy="18" r="1.5" />
+        </g>
+      </symbol>
+      <symbol id="i-resize" viewBox="0 0 24 24"><path d="M20 14l-6 6M20 8L8 20" /></symbol>
+      <symbol id="i-skip-prev" viewBox="0 0 24 24">
+        <path d="M19 5v14l-10-7z" fill="currentColor" stroke="none" />
+        <path d="M6 5v14" />
+      </symbol>
+      <symbol id="i-skip-next" viewBox="0 0 24 24">
+        <path d="M5 5v14l10-7z" fill="currentColor" stroke="none" />
+        <path d="M18 5v14" />
+      </symbol>
+      <symbol id="i-external" viewBox="0 0 24 24">
+        <path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />
+      </symbol>
+      <symbol id="i-win-min" viewBox="0 0 24 24"><path d="M6 12h12" /></symbol>
+      <symbol id="i-win-max" viewBox="0 0 24 24">
+        <rect x="6" y="6" width="12" height="12" rx="1" />
+      </symbol>
+      <symbol id="i-move" viewBox="0 0 24 24">
+        <path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" />
+      </symbol>
+    </svg>
+
+    <aside class="sidebar" id="sidebar" aria-label="サイドパネル">
+      <header class="sb-head">
+        <span class="brand-mark">
+          <svg class="icon icon-lg" aria-hidden="true"><use href="#i-logo"></use></svg>
+        </span>
+        <h1 class="brand-name">HoloSync</h1>
+        <button
+          id="darkModeToggle"
+          class="icon-btn"
+          type="button"
+          title="テーマを切り替え"
+          aria-label="テーマを切り替え"
+        >
+          <svg class="icon theme-icon-light" aria-hidden="true"><use href="#i-moon"></use></svg>
+          <svg class="icon theme-icon-dark" aria-hidden="true"><use href="#i-sun"></use></svg>
         </button>
-        <div class="brand-text">
-          <h1>HoloSync</h1>
-          <p class="subtitle">YouTube 複数動画の一括操作と同期</p>
-        </div>
-        <button id="darkModeToggle" class="dark-mode-toggle" title="ダークモード切り替え">
-          <span class="theme-icon">🌙</span>
+        <button
+          id="sidebarToggle"
+          class="icon-btn"
+          type="button"
+          title="サイドバーを閉じる"
+          aria-label="サイドバーを閉じる"
+        >
+          <svg class="icon" aria-hidden="true"><use href="#i-panel-left"></use></svg>
         </button>
       </header>
 
-      <div id="suggestionBar" class="suggestion-bar" hidden>
-        <div class="suggestion-header">おすすめ</div>
-        <div id="suggestionScroll" class="suggestion-scroll"></div>
-      </div>
-
-      <section class="section">
-        <h2>動画を追加</h2>
-        <button
-          id="feedOpen"
-          class="share-btn"
-          type="button"
-          aria-controls="feedTray"
-          aria-expanded="false"
-          title="フィードを開く (Ctrl+F または /)"
-        >
-          フィード
-        </button>
-
-        <textarea
-          id="urlAddInput"
-          class="bulk-textarea"
-          placeholder="URLを貼り付け or キーワードで検索&#10;複数URLは改行で区切り"
-          rows="2"
-        ></textarea>
-        <div id="searchHistory" class="search-history" hidden></div>
-        <div id="searchFilters" class="sb-filters" hidden>
-          <select id="sbDuration" class="sb-filter-select">
-            <option value="any">長さ: 全て</option>
-            <option value="short">短い (&lt;4分)</option>
-            <option value="medium">中 (4-20分)</option>
-            <option value="long">長い (&gt;20分)</option>
-          </select>
-          <select id="sbOrder" class="sb-filter-select">
-            <option value="relevance">並び: 関連度</option>
-            <option value="date">新しい順</option>
-            <option value="viewCount">再生数順</option>
-            <option value="rating">評価順</option>
-          </select>
-          <select id="sbType" class="sb-filter-select">
-            <option value="video">動画</option>
-            <option value="live">ライブ</option>
-          </select>
-        </div>
-        <div id="sbLoading" class="sb-loading" hidden>検索中...</div>
-        <div id="urlPreviewList" class="url-preview-list"></div>
-        <div id="urlAddBar" class="sb-selection-bar" hidden>
-          <span id="urlAddCount" class="sb-sel-count"></span>
-          <button id="urlAddSelectAll" class="sb-sel-clear">全選択</button>
-          <button id="urlAddDeselectAll" class="sb-sel-clear">全解除</button>
-          <button id="urlAddSubmit" class="primary sb-sel-add-all">追加</button>
-        </div>
-        <div id="addError" class="error" hidden></div>
-      </section>
-
-      <div id="sessionRestoreBanner" class="session-restore-banner" hidden>
-        <span class="restore-text">前回のセッションを復元しますか?</span>
-        <div class="restore-actions">
-          <button id="restoreSessionBtn" class="restore-btn primary">復元</button>
-          <button id="dismissRestoreBtn" class="restore-btn">閉じる</button>
-        </div>
-      </div>
-
-      <section class="section batch-section">
-        <h2>一括操作</h2>
-        <div class="batch-main-row">
-          <button id="playPauseToggle" class="batch-icon-btn" title="再生/一時停止 (Space)">
-            <svg id="playPauseIcon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M8 5v14l11-7z" />
+      <div id="composerHome" class="composer-slot">
+        <section id="addComposer" class="composer" aria-label="動画を追加">
+          <div class="composer-field">
+            <svg class="icon composer-field-icon" aria-hidden="true">
+              <use href="#i-search"></use>
             </svg>
-          </button>
-          <button id="muteToggle" class="batch-icon-btn" title="ミュート切替 (M/U)">
-            <svg id="muteIcon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M3 9v6h4l5 5V4L7 9H3z" />
-            </svg>
-          </button>
-          <button id="syncAll" class="batch-icon-btn" title="同期 (S)">
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
+            <textarea
+              id="urlAddInput"
+              class="composer-input"
+              rows="1"
+              spellcheck="false"
+              aria-label="動画の URL または検索キーワード"
+              placeholder="URL を貼り付け、またはキーワードで検索"
+            ></textarea>
+            <button
+              id="composerClear"
+              class="icon-btn composer-clear"
+              type="button"
+              title="入力をクリア"
+              aria-label="入力をクリア"
+              hidden
             >
-              <path d="M1 4v6h6" />
-              <path d="M23 20v-6h-6" />
-              <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10M23 14l-4.64 4.36A9 9 0 0 1 3.51 15" />
-            </svg>
-          </button>
-        </div>
-        <div class="batch-seek-row">
-          <span id="masterSeekTime" class="seek-time">0:00</span>
-          <input id="masterSeekBar" type="range" min="0" max="100" step="0.1" value="0" />
-          <span id="masterSeekDuration" class="seek-time">0:00</span>
-        </div>
-        <details class="batch-details" id="batchDetails">
-          <summary class="batch-details-header">詳細設定</summary>
-          <div class="batch-details-body">
-            <label class="audio-mode">
-              Audio
-              <select id="audioModeSelect">
-                <option value="normal" selected>通常</option>
-                <option value="solo">Solo</option>
-                <option value="ducking">Ducking</option>
+              <svg class="icon icon-sm" aria-hidden="true"><use href="#i-x"></use></svg>
+            </button>
+          </div>
+          <div id="searchHistory" class="search-history" hidden></div>
+          <div id="searchFilters" class="sb-filters" hidden>
+            <select id="sbDuration" class="sb-filter-select" aria-label="動画の長さ">
+              <option value="any">長さ: すべて</option>
+              <option value="short">短い (&lt;4分)</option>
+              <option value="medium">中 (4-20分)</option>
+              <option value="long">長い (&gt;20分)</option>
+            </select>
+            <select id="sbOrder" class="sb-filter-select" aria-label="並び順">
+              <option value="relevance">並び: 関連度</option>
+              <option value="date">新しい順</option>
+              <option value="viewCount">再生数順</option>
+              <option value="rating">評価順</option>
+            </select>
+            <select id="sbType" class="sb-filter-select" aria-label="種類">
+              <option value="video">動画</option>
+              <option value="live">ライブ</option>
+            </select>
+          </div>
+          <div id="sbLoading" class="sb-loading" hidden>
+            <span class="spinner" aria-hidden="true"></span>検索中…
+          </div>
+          <div id="addError" class="notice" role="status" hidden></div>
+          <div id="urlPreviewList" class="url-preview-list"></div>
+          <div id="urlAddBar" class="sb-selection-bar" hidden>
+            <span id="urlAddCount" class="sb-sel-count"></span>
+            <button id="urlAddSelectAll" class="btn btn-ghost btn-sm sb-sel-clear" type="button">
+              全選択
+            </button>
+            <button id="urlAddDeselectAll" class="btn btn-ghost btn-sm sb-sel-clear" type="button">
+              全解除
+            </button>
+            <button
+              id="urlAddQueue"
+              class="btn btn-sm"
+              type="button"
+              title="選択した動画を 1 つのタイルで順番に再生します"
+            >
+              キューで再生
+            </button>
+            <button id="urlAddSubmit" class="btn btn-primary btn-sm sb-sel-add-all" type="button">
+              追加
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <nav class="sb-tabs" role="tablist" aria-label="サイドパネルの表示切替">
+        <button
+          id="tabLibrary"
+          class="sb-tab"
+          type="button"
+          role="tab"
+          data-tab="library"
+          aria-controls="panelLibrary"
+          aria-selected="true"
+        >
+          ライブラリ
+        </button>
+        <button
+          id="tabChannel"
+          class="sb-tab"
+          type="button"
+          role="tab"
+          data-tab="channel"
+          aria-controls="panelChannel"
+          aria-selected="false"
+          tabindex="-1"
+        >
+          チャンネル
+        </button>
+        <button
+          id="tabSettings"
+          class="sb-tab"
+          type="button"
+          role="tab"
+          data-tab="settings"
+          aria-controls="panelSettings"
+          aria-selected="false"
+          tabindex="-1"
+        >
+          設定
+        </button>
+      </nav>
+
+      <div class="sb-panels">
+        <section id="panelLibrary" class="sb-panel" role="tabpanel" aria-labelledby="tabLibrary">
+          <div id="suggestionBar" class="panel-section suggestion-bar" hidden>
+            <h2 class="panel-title suggestion-header">おすすめ</h2>
+            <div id="suggestionScroll" class="suggestion-scroll"></div>
+          </div>
+
+          <div class="panel-section">
+            <h2 class="panel-title">プリセット</h2>
+            <div class="inline-form">
+              <input
+                id="presetNameInput"
+                type="text"
+                placeholder="プリセット名"
+                aria-label="プリセット名"
+              />
+              <button id="savePresetBtn" class="btn" type="button" title="現在のセットを保存">
+                保存
+              </button>
+            </div>
+            <ul id="presetList" class="preset-list"></ul>
+            <p id="presetEmpty" class="panel-empty" hidden>
+              表示中の動画セットに名前を付けて保存すると、ここから呼び出せます。
+            </p>
+          </div>
+
+          <div class="panel-section">
+            <h2 class="panel-title">視聴履歴</h2>
+            <ul id="watchHistoryList" class="watch-history-list"></ul>
+          </div>
+
+          <div class="panel-section top-channels-section" id="topChannelsSection" hidden>
+            <h2 class="panel-title">よく見るチャンネル</h2>
+            <ul id="topChannelsList" class="top-channels-list"></ul>
+          </div>
+        </section>
+
+        <section
+          id="panelChannel"
+          class="sb-panel"
+          role="tabpanel"
+          aria-labelledby="tabChannel"
+          hidden
+        >
+          <div class="panel-section">
+            <h2 class="panel-title">ライブ監視</h2>
+            <p class="hint">
+              登録したチャンネルを定期的に確認し、ライブ配信が始まるとタイルを自動で追加します。
+            </p>
+            <p class="notice info needs-api-key">
+              チャンネル監視には YouTube Data API キーが必要です。
+              <button class="queue-play-btn" type="button" data-open-tab="settings">
+                設定を開く
+              </button>
+            </p>
+            <div class="channel-add-row">
+              <input
+                id="channelUrlInput"
+                type="text"
+                placeholder="@handle または /channel/UC… の URL"
+                aria-label="チャンネル URL"
+              />
+              <button id="channelAddBtn" class="btn btn-primary" type="button">登録</button>
+            </div>
+            <p id="channelError" class="notice" hidden></p>
+            <ul id="channelList" class="channel-list"></ul>
+            <div class="channel-controls">
+              <button id="channelRefreshAllBtn" class="btn btn-sm" type="button">すべて確認</button>
+              <span id="channelNextCheck" class="channel-next-check num"></span>
+            </div>
+            <div class="channel-interval-row">
+              <label>
+                確認間隔
+                <input
+                  id="channelIntervalInput"
+                  type="number"
+                  min="1"
+                  max="60"
+                  value="15"
+                  class="channel-interval-input"
+                />
+                分
+              </label>
+            </div>
+            <p id="channelQuotaHint" class="notice info channel-quota-hint" hidden></p>
+          </div>
+
+          <div class="panel-section ch-preset-section">
+            <h2 class="panel-title">チャンネルプリセット</h2>
+            <div class="inline-form ch-preset-save-row">
+              <input
+                id="chPresetNameInput"
+                type="text"
+                placeholder="プリセット名"
+                aria-label="チャンネルプリセット名"
+              />
+              <button id="chPresetSaveBtn" class="btn" type="button">保存</button>
+            </div>
+            <ul id="chPresetList" class="ch-preset-list"></ul>
+          </div>
+        </section>
+
+        <section
+          id="panelSettings"
+          class="sb-panel"
+          role="tabpanel"
+          aria-labelledby="tabSettings"
+          hidden
+        >
+          <div class="panel-section sync-settings">
+            <h2 class="panel-title">同期</h2>
+            <label class="field">
+              基準にする動画
+              <select id="leaderMode">
+                <option value="first" selected>先頭の動画</option>
+                <option value="longest-playing">最も長く再生している動画</option>
+                <option value="least-buffered">最も安定している動画</option>
+                <option value="manual">手動で選ぶ</option>
               </select>
             </label>
-            <label class="speed">
-              速度
+            <div id="manualLeaderSection" hidden>
+              <label class="field">
+                基準の動画
+                <select id="leaderId"></select>
+              </label>
+            </div>
+            <label class="field-range">
+              <span>同期の許容差</span>
+              <span class="num"><span id="toleranceValue">300</span>ms</span>
+              <input type="range" id="toleranceMs" min="100" max="2000" step="100" value="300" />
+            </label>
+            <label class="field-range">
+              <span>確認の頻度</span>
+              <span class="num"><span id="syncFrequencyValue">2</span>Hz</span>
+              <input type="range" id="syncFrequency" min="1" max="10" step="1" value="2" />
+            </label>
+            <p class="hint">
+              同期されるのは同期グループ（A・B・C）に入れたタイルです。タイル左上のバッジで切り替えます。
+            </p>
+          </div>
+
+          <div class="panel-section recovery-settings">
+            <h2 class="panel-title">回復</h2>
+            <label class="check">
+              <input type="checkbox" id="retryOnError" checked />
+              停止やエラーを検知したら自動で回復を試みる
+            </label>
+            <label class="field">
+              回復できないときの動作
+              <select id="fallbackMode">
+                <option value="mute-continue" selected>ミュートして続行</option>
+                <option value="pause-catchup">一時停止して追いつく</option>
+                <option value="none">何もしない</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="panel-section api-key-panel">
+            <h2 class="panel-title">YouTube Data API キー</h2>
+            <p class="hint">
+              キーワード検索・再生リストの展開・チャンネル監視・概要欄の表示に使います。未設定でも再生・同期・フィードは使えます。
+            </p>
+            <div class="api-key-section">
+              <div class="api-key-controls">
+                <input
+                  id="apiKeyInput"
+                  type="password"
+                  placeholder="API キーを入力"
+                  aria-label="YouTube Data API キー"
+                  autocomplete="off"
+                />
+                <button
+                  id="deleteApiKeyBtn"
+                  class="icon-btn delete-btn"
+                  type="button"
+                  title="API キーを削除"
+                  aria-label="API キーを削除"
+                >
+                  <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+                </button>
+              </div>
+            </div>
+            <div id="apiKeyStatus" class="api-key-status">
+              <span id="quotaInfo">クォータ: 未確認</span>
+              <button id="checkQuotaBtn" class="btn btn-sm small-btn" type="button">確認</button>
+            </div>
+          </div>
+
+          <div class="panel-section embed-settings">
+            <h2 class="panel-title">埋め込みプレーヤー</h2>
+            <label class="check">
+              <input id="embedControls" type="checkbox" checked />
+              YouTube の操作部を表示
+            </label>
+            <label class="check">
+              <input id="embedModestBranding" type="checkbox" checked />
+              YouTube ロゴを控えめにする
+            </label>
+            <label class="check">
+              <input id="embedRelatedVideos" type="checkbox" />
+              関連動画を表示
+            </label>
+            <label class="check">
+              <input id="embedPlaysInline" type="checkbox" checked />
+              インライン再生
+            </label>
+            <label class="check">
+              <input id="embedNoCookie" type="checkbox" />
+              プライバシー強化モード（youtube-nocookie.com）
+            </label>
+            <p class="hint">変更すると、表示中のタイルを読み込み直します。</p>
+          </div>
+
+          <div class="panel-section quickfit-settings" id="quickFitSettings">
+            <h2 class="panel-title">クイックフィット</h2>
+            <label class="check">
+              <input id="quickFitAutoAspect" type="checkbox" />
+              クイックフィット時にウィンドウを 16:9 に合わせる
+            </label>
+          </div>
+
+          <div class="panel-section" id="transferSettings">
+            <h2 class="panel-title">ブラウザから送る</h2>
+            <p class="hint feed-transfer-help">
+              ブックマークレットをブラウザのブックマーク URL に登録すると、視聴中の YouTube 動画を
+              HoloSync へ送れます（デスクトップアプリ起動中）。
+            </p>
+            <button id="copyTransferBookmark" class="btn" type="button">
+              ブックマークレットをコピー
+            </button>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <main class="content" id="content">
+      <header
+        class="content-toolbar"
+        id="contentToolbar"
+        role="toolbar"
+        aria-label="再生と表示の操作"
+      >
+        <button
+          id="sidebarOpen"
+          class="icon-btn sidebar-open-btn"
+          type="button"
+          title="サイドバーを開く"
+          aria-label="サイドバーを開く"
+          hidden
+        >
+          <svg class="icon" aria-hidden="true"><use href="#i-menu"></use></svg>
+        </button>
+
+        <div class="cmd-group cmd-transport">
+          <button
+            id="playPauseToggle"
+            class="icon-btn cmd-play batch-icon-btn"
+            type="button"
+            title="再生 (Space)"
+            aria-label="すべて再生"
+          >
+            <svg id="playPauseIcon" class="icon" aria-hidden="true">
+              <use href="#i-play"></use>
+            </svg>
+          </button>
+          <button
+            id="syncAll"
+            class="icon-btn batch-icon-btn"
+            type="button"
+            title="いますぐ同期 (S)"
+            aria-label="いますぐ同期"
+          >
+            <svg class="icon" aria-hidden="true"><use href="#i-sync"></use></svg>
+          </button>
+          <button
+            id="muteToggle"
+            class="icon-btn batch-icon-btn"
+            type="button"
+            title="ミュート (M)"
+            aria-label="すべてミュート"
+          >
+            <svg id="muteIcon" class="icon" aria-hidden="true">
+              <use href="#i-volume"></use>
+            </svg>
+          </button>
+          <input
+            id="volumeAll"
+            class="cmd-volume"
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            value="50"
+            aria-label="全体の音量"
+          />
+          <span id="volumeVal" class="cmd-volume-val num">50</span>
+        </div>
+
+        <div class="cmd-group cmd-seek">
+          <span id="masterSeekTime" class="seek-time num">0:00</span>
+          <input
+            id="masterSeekBar"
+            type="range"
+            min="0"
+            max="100"
+            step="0.1"
+            value="0"
+            aria-label="全体のシーク"
+          />
+          <span id="masterSeekDuration" class="seek-time num">0:00</span>
+        </div>
+
+        <details class="cmd-menu" id="batchDetails">
+          <summary class="icon-btn" title="再生オプション" aria-label="再生オプション">
+            <svg class="icon" aria-hidden="true"><use href="#i-sliders"></use></svg>
+          </summary>
+          <div class="menu-pop">
+            <label class="menu-field audio-mode">
+              音声モード
+              <select id="audioModeSelect">
+                <option value="normal" selected>通常（全タイル）</option>
+                <option value="solo">ソロ（マスターのみ）</option>
+                <option value="ducking">ダッキング（他を小さく）</option>
+              </select>
+            </label>
+            <label class="menu-field speed">
+              再生速度
               <select id="speedAll">
                 <option value="0.25">0.25x</option>
                 <option value="0.5">0.5x</option>
@@ -147,208 +626,33 @@
                 <option value="2">2x</option>
               </select>
             </label>
-            <label class="volume">
-              音量
-              <input id="volumeAll" type="range" min="0" max="100" step="1" value="50" />
-              <span id="volumeVal">50</span>
-            </label>
           </div>
         </details>
-      </section>
 
-      <details class="accordion" id="accordionLibrary">
-        <summary class="accordion-header">ライブラリ</summary>
-        <div class="accordion-body">
-          <div class="accordion-sub">
-            <h3>プリセット</h3>
-            <button id="savePresetBtn">現在のセットを保存</button>
-            <input id="presetNameInput" type="text" placeholder="プリセット名" />
-            <ul id="presetList" class="preset-list"></ul>
-          </div>
-          <div class="accordion-sub">
-            <h3>Watch History</h3>
-            <ul id="watchHistoryList" class="watch-history-list"></ul>
-          </div>
-          <div class="accordion-sub top-channels-section" id="topChannelsSection" hidden>
-            <h3>よく見るチャンネル</h3>
-            <ul id="topChannelsList" class="top-channels-list"></ul>
-          </div>
-        </div>
-      </details>
-
-      <details class="accordion" id="accordionChannel">
-        <summary class="accordion-header">チャンネルLive監視</summary>
-        <div class="accordion-body">
-          <div class="channel-add-row">
-            <input
-              id="channelUrlInput"
-              type="text"
-              placeholder="チャンネルURL (@handle / /channel/UCxxx)"
-            />
-            <button id="channelAddBtn" class="primary">追加</button>
-          </div>
-          <ul id="channelList" class="channel-list"></ul>
-          <div class="channel-controls">
-            <button id="channelRefreshAllBtn">一括更新</button>
-            <span id="channelNextCheck" class="channel-next-check"></span>
-          </div>
-          <div class="channel-interval-row">
-            <label>
-              間隔:
-              <input
-                id="channelIntervalInput"
-                type="number"
-                min="1"
-                max="60"
-                value="15"
-                class="channel-interval-input"
-              />
-              分
-            </label>
-          </div>
-          <p id="channelQuotaHint" class="hint channel-quota-hint" hidden></p>
-          <p id="channelError" class="error" hidden></p>
-          <div class="ch-preset-section">
-            <h3 class="accordion-sub-title">チャンネルプリセット</h3>
-            <div class="ch-preset-save-row">
-              <input id="chPresetNameInput" type="text" placeholder="プリセット名" />
-              <button id="chPresetSaveBtn">保存</button>
-            </div>
-            <ul id="chPresetList" class="ch-preset-list"></ul>
-          </div>
-        </div>
-      </details>
-
-      <details class="accordion" id="accordionSettings">
-        <summary class="accordion-header">設定</summary>
-        <div class="accordion-body">
-          <div class="accordion-sub api-key-panel">
-            <h3>APIキー</h3>
-            <div class="api-key-section">
-              <div class="api-key-controls">
-                <input id="apiKeyInput" type="password" placeholder="YouTube APIキーを入力" />
-                <button id="deleteApiKeyBtn" class="delete-btn" title="APIキーを削除">🗑️</button>
-              </div>
-              <div id="apiKeyStatus" class="api-key-status">
-                <span id="quotaInfo">クオータ: 未確認</span>
-                <button id="checkQuotaBtn" class="small-btn">確認</button>
-              </div>
-            </div>
-          </div>
-          <div class="accordion-sub sync-settings">
-            <h3>同期設定</h3>
-            <label>
-              <select id="leaderMode">
-                <option value="first" selected>最初の動画</option>
-                <option value="longest-playing">最も長く再生している動画</option>
-                <option value="least-buffered">最も安定している動画</option>
-                <option value="manual">手動選択</option>
-              </select>
-              基準プレイヤー選択
-            </label>
-            <div id="manualLeaderSection" hidden>
-              <label>
-                <select id="leaderId"></select>
-                基準動画ID
-              </label>
-            </div>
-            <label>
-              <input type="range" id="toleranceMs" min="100" max="2000" step="100" value="300" />
-              <span>同期許容値: <span id="toleranceValue">300</span>ms</span>
-            </label>
-            <label>
-              <input type="range" id="syncFrequency" min="1" max="10" step="1" value="2" />
-              <span>同期頻度: <span id="syncFrequencyValue">2</span>Hz</span>
-            </label>
-          </div>
-          <div class="accordion-sub quickfit-settings">
-            <h3>クイックフィット (F)</h3>
-            <label>
-              <input id="quickFitAutoAspect" type="checkbox" />
-              ウィンドウサイズを動画に合わせる (Electron のみ・16:9)
-            </label>
-          </div>
-          <div class="accordion-sub recovery-settings">
-            <h3>回復設定</h3>
-            <label>
-              <input type="checkbox" id="retryOnError" checked />
-              エラー時に自動回復を試行
-            </label>
-            <label>
-              <select id="fallbackMode">
-                <option value="mute-continue" selected>ミュート継続</option>
-                <option value="pause-catchup">一時停止後追いかけ再生</option>
-                <option value="none">なし</option>
-              </select>
-              フォールバックモード
-            </label>
-          </div>
-          <div class="accordion-sub embed-settings">
-            <h3>Embed Settings</h3>
-            <label>
-              <input id="embedControls" type="checkbox" checked />
-              Show player controls (controls=1)
-            </label>
-            <label>
-              <input id="embedModestBranding" type="checkbox" checked />
-              Minimize YouTube branding (modestbranding=1)
-            </label>
-            <label>
-              <input id="embedRelatedVideos" type="checkbox" />
-              Show related videos (rel=1)
-            </label>
-            <label>
-              <input id="embedPlaysInline" type="checkbox" checked />
-              Inline playback (playsinline=1)
-            </label>
-            <label>
-              <input id="embedNoCookie" type="checkbox" />
-              Privacy-enhanced mode (youtube-nocookie.com)
-            </label>
-            <p class="hint">Changes reload existing tiles to apply parameters.</p>
-          </div>
-          <div class="accordion-sub onboarding-section">
-            <h3>クイックスタート</h3>
-            <div class="onboarding-buttons">
-              <button id="loadDemoBtn" class="demo-btn" title="サンプル動画をセットして機能を体験">
-                🎬 デモをロード
-              </button>
-              <button id="showHelpBtn" class="help-btn" title="ショートカットキー一覧を表示">
-                ❓ ヘルプ
-              </button>
-            </div>
-          </div>
-        </div>
-      </details>
-
-      <footer class="footer">
-        <small>HoloSync Web</small>
-        <button
-          id="sidebarToolbarToggle"
-          class="debug-toggle sidebar-toolbar-toggle"
-          title="ツールバーの表示切替"
-        >
-          &#x30c4;&#x30fc;&#x30eb;&#x30d0;&#x30fc;&#x3092;&#x96a0;&#x3059;
-        </button>
         <button
           id="debugToggle"
-          class="debug-toggle sidebar-debug-toggle"
-          title="デバッグパネル切り替え"
+          class="sync-chip"
+          type="button"
+          data-state="idle"
+          aria-controls="debugPanel"
+          aria-expanded="false"
+          title="同期の状態（クリックで診断パネル）"
         >
-          🐛 Debug
+          <span class="sync-chip-dot" aria-hidden="true"></span>
+          <span id="syncChipLabel">待機中</span>
         </button>
-      </footer>
-    </aside>
 
-    <main class="content" id="content">
-      <div class="content-toolbar" id="contentToolbar">
-        <button id="sidebarOpen" class="sidebar-open-btn" title="メニューを開く" hidden>
-          <span>☰</span>
-        </button>
-        <div class="layout-controls">
-          <select id="layoutSelect" class="layout-select" title="レイアウト">
+        <span class="cmd-spacer"></span>
+
+        <div class="cmd-group layout-controls">
+          <select
+            id="layoutSelect"
+            class="layout-select"
+            title="レイアウト"
+            aria-label="レイアウト"
+          >
             <option value="auto">自動</option>
-            <option value="dense">Dense</option>
+            <option value="dense">高密度</option>
             <option value="1">1列</option>
             <option value="2">2列</option>
             <option value="3">3列</option>
@@ -358,57 +662,54 @@
           </select>
           <button
             id="fitModeBtn"
-            class="share-btn fit-btn"
-            title="フィットモード: 標準 → クリックで余白なし（Cover）に切替"
+            class="icon-btn fit-btn"
+            type="button"
+            aria-pressed="false"
+            title="表示: 全体を表示 → クリックで余白なし（切り抜き）"
           >
-            <svg
-              id="fitModeIcon"
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-            >
-              <rect x="3" y="3" width="18" height="18" rx="2" />
-              <path d="M3 9h18M3 15h18M9 3v18M15 3v18" />
+            <svg id="fitModeIcon" class="icon" aria-hidden="true">
+              <use href="#i-contain"></use>
             </svg>
           </button>
           <button
             id="quickFitBtn"
-            class="share-btn fit-btn"
-            title="クイックフィット (F) — サイドバー/ツールバー/ウィンドウ枠を一括収納"
+            class="icon-btn fit-btn"
+            type="button"
+            title="クイックフィット (F) — 操作部を隠して全タイルを表示"
+            aria-label="クイックフィット"
           >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-            >
-              <path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6" />
-            </svg>
+            <svg class="icon" aria-hidden="true"><use href="#i-quickfit"></use></svg>
           </button>
         </div>
-        <details class="toolbar-details" title="詳細設定">
-          <summary class="toolbar-more-btn">
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-            >
-              <circle cx="12" cy="12" r="1" />
-              <circle cx="19" cy="12" r="1" />
-              <circle cx="5" cy="12" r="1" />
-            </svg>
+
+        <button
+          id="feedOpen"
+          class="btn cmd-feed"
+          type="button"
+          aria-controls="feedTray"
+          aria-expanded="false"
+          title="フィードを開く (Ctrl+F または /)"
+        >
+          <svg class="icon" aria-hidden="true"><use href="#i-feed"></use></svg>
+          <span>フィード</span>
+        </button>
+        <button
+          id="addVideoBtn"
+          class="icon-btn"
+          type="button"
+          title="動画を追加"
+          aria-label="動画を追加"
+        >
+          <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
+        </button>
+
+        <details class="toolbar-details cmd-menu">
+          <summary class="icon-btn toolbar-more-btn" title="その他の操作" aria-label="その他の操作">
+            <svg class="icon" aria-hidden="true"><use href="#i-more"></use></svg>
           </summary>
-          <div class="toolbar-dropdown">
-            <div class="gap-controls">
-              <label class="gap-label">間隔:</label>
+          <div class="toolbar-dropdown menu-pop menu-pop-right">
+            <div class="menu-field gap-controls">
+              <label class="gap-label" for="gridGap">タイル間隔</label>
               <input
                 id="gridGap"
                 type="range"
@@ -418,97 +719,170 @@
                 value="8"
                 class="gap-slider"
               />
-              <span id="gridGapVal">8</span>px
+              <span class="gap-readout num"><span id="gridGapVal">8</span>px</span>
             </div>
-            <button id="fitWindowBtn" class="toolbar-dropdown-action" type="button">
-              ウィンドウを動画に合わせる (Electron)
+            <hr />
+            <button id="shareBtn" class="menu-item" type="button">
+              <span class="menu-item-label">共有・書き出し</span>
             </button>
             <button
               id="immersiveToggleBtn"
-              class="toolbar-dropdown-action"
+              class="menu-item toolbar-dropdown-action"
               type="button"
               title="没入表示"
             >
-              没入表示
+              <span class="menu-item-label">没入表示</span><kbd>F11</kbd>
+            </button>
+            <button id="fitWindowBtn" class="menu-item toolbar-dropdown-action" type="button">
+              <span class="menu-item-label">ウィンドウを動画に合わせる</span>
             </button>
             <button
               id="windowFrameToggleBtn"
-              class="toolbar-dropdown-action"
+              class="menu-item toolbar-dropdown-action"
               type="button"
               title="ウィンドウ枠の有無を切替"
             >
-              フレームレス切替
+              <span class="menu-item-label">フレームレス切替</span>
+            </button>
+            <hr />
+            <button id="showHelpBtn" class="menu-item help-btn" type="button">
+              <span class="menu-item-label">キーボードショートカット</span><kbd>?</kbd>
             </button>
           </div>
         </details>
-        <button id="shareBtn" class="share-btn toolbar-icon-btn" title="共有">
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-          >
-            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-          </svg>
+
+        <button
+          id="toolbarToggleBtn"
+          class="icon-btn toolbar-toggle-btn"
+          type="button"
+          title="ツールバーを隠す"
+          aria-label="ツールバーを隠す"
+        >
+          <svg class="icon" aria-hidden="true"><use href="#i-chevron-up"></use></svg>
         </button>
-        <span class="toolbar-separator"></span>
-        <button id="toolbarToggleBtn" class="toolbar-toggle-btn" title="ツールバーを隠す (T)">
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.5"
-          >
-            <polyline points="18 15 12 9 6 15" />
-          </svg>
-          <span class="toolbar-toggle-label">隠す</span>
-        </button>
+
         <div id="windowControls" class="window-controls" hidden>
-          <button id="windowMinBtn" class="window-control-btn" title="最小化">-</button>
-          <button id="windowMaxBtn" class="window-control-btn" title="最大化/元に戻す">□</button>
-          <button id="windowCloseBtn" class="window-control-btn danger" title="閉じる">x</button>
+          <button
+            id="windowMinBtn"
+            class="window-control-btn"
+            type="button"
+            title="最小化"
+            aria-label="最小化"
+          >
+            <svg class="icon" aria-hidden="true"><use href="#i-win-min"></use></svg>
+          </button>
+          <button
+            id="windowMaxBtn"
+            class="window-control-btn"
+            type="button"
+            title="最大化/元に戻す"
+            aria-label="最大化/元に戻す"
+          >
+            <svg class="icon icon-sm" aria-hidden="true"><use href="#i-win-max"></use></svg>
+          </button>
+          <button
+            id="windowCloseBtn"
+            class="window-control-btn danger"
+            type="button"
+            title="閉じる"
+            aria-label="閉じる"
+          >
+            <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+          </button>
         </div>
-        <div class="drop-zone-hint" id="dropHint" hidden>ここにYouTube URLをドロップ</div>
-      </div>
-      <button id="edgeToolbarReveal" class="edge-reveal edge-reveal-top" hidden>
-        &#x30c4;&#x30fc;&#x30eb;&#x30d0;&#x30fc;&#x3092;&#x8868;&#x793a;
+      </header>
+
+      <button id="edgeToolbarReveal" class="edge-reveal edge-reveal-top" type="button" hidden>
+        ツールバーを表示
       </button>
-      <button id="edgeSidebarReveal" class="edge-reveal edge-reveal-left" hidden>
-        &#x30b5;&#x30a4;&#x30c9;&#x30d0;&#x30fc;&#x3092;&#x958b;&#x304f;
+      <button id="edgeSidebarReveal" class="edge-reveal edge-reveal-left" type="button" hidden>
+        サイドバーを開く
       </button>
+      <div class="drop-zone-hint" id="dropHint" hidden>ここにドロップして追加</div>
+
       <div id="debugPanel" class="debug-panel" hidden>
         <header class="debug-header">
-          <h3>同期デバッグパネル</h3>
-          <button id="debugClose" class="debug-close" title="パネルを閉じる">×</button>
+          <h3>同期の診断</h3>
+          <button
+            id="debugClose"
+            class="icon-btn icon-btn-sm debug-close"
+            type="button"
+            title="診断パネルを閉じる"
+            aria-label="診断パネルを閉じる"
+          >
+            <svg class="icon icon-sm" aria-hidden="true"><use href="#i-x"></use></svg>
+          </button>
         </header>
         <div id="debugContent" class="debug-content">
-          <p>動画を追加して再生を開始すると、状態が表示されます。</p>
+          <p class="hint">動画を追加して再生を始めると、状態が表示されます。</p>
         </div>
       </div>
+
+      <section id="stageEmpty" class="stage-empty" aria-label="はじめに">
+        <div class="stage-empty-inner">
+          <h2 class="stage-empty-title">動画を追加して、同期視聴を始める</h2>
+          <p class="stage-empty-lead">
+            YouTube の URL を貼り付けるか、キーワードで検索します。複数の URL
+            は改行で区切ると、まとめて追加できます。
+          </p>
+          <div id="composerStage" class="composer-slot composer-slot-stage"></div>
+          <div id="sessionRestoreBanner" class="session-restore-banner" hidden>
+            <span class="restore-text">前回のセッションを復元できます。</span>
+            <div class="restore-actions">
+              <button id="restoreSessionBtn" class="btn btn-primary restore-btn" type="button">
+                復元する
+              </button>
+              <button id="dismissRestoreBtn" class="btn btn-ghost restore-btn" type="button">
+                閉じる
+              </button>
+            </div>
+          </div>
+          <div class="stage-empty-actions">
+            <button
+              id="loadDemoBtn"
+              class="btn demo-btn"
+              type="button"
+              title="サンプル動画を 3 本読み込みます"
+            >
+              デモを読み込む
+            </button>
+            <button id="emptyFeedBtn" class="btn" type="button">フィードを開く</button>
+            <button id="emptyHelpBtn" class="btn btn-ghost" type="button">
+              ショートカット一覧
+            </button>
+          </div>
+          <p class="stage-empty-hint">
+            <kbd>Ctrl</kbd>+<kbd>V</kbd> での貼り付けや、この画面へのドロップでも追加できます。
+          </p>
+        </div>
+      </section>
+
       <div id="grid" class="grid" aria-live="polite"></div>
+
       <section id="feedTray" class="feed-tray" aria-label="フィード" hidden>
         <header class="feed-header">
+          <button id="feedClose" class="btn btn-ghost" type="button" aria-label="フィードを閉じる">
+            <svg class="icon" aria-hidden="true"><use href="#i-chevron-left"></use></svg>
+            ステージへ戻る
+          </button>
           <h2>フィード</h2>
-          <label
-            >プロファイル
-            <select id="feedProfile" aria-label="プロファイル"></select
-          ></label>
-          <button id="feedNewProfile" type="button">新規</button>
+          <label class="feed-field">
+            プロファイル
+            <select id="feedProfile" aria-label="プロファイル"></select>
+          </label>
+          <button id="feedNewProfile" class="btn btn-sm" type="button">新規</button>
           <button
             id="feedEditToggle"
+            class="btn btn-sm"
             type="button"
             aria-controls="feedSettings"
             aria-expanded="false"
           >
             条件を編集
           </button>
-          <label
-            >列数
+          <span class="feed-header-spacer"></span>
+          <label class="feed-field">
+            列数
             <select id="feedColumns" aria-label="フィードの列数">
               <option value="auto">自動</option>
               <option value="1">1列</option>
@@ -517,139 +891,191 @@
               <option value="4">4列</option>
               <option value="5">5列</option>
               <option value="6">6列</option>
-            </select></label
-          >
-          <button id="feedClose" type="button" aria-label="フィードを閉じる">閉じる</button>
+            </select>
+          </label>
         </header>
+        <div class="feed-body">
+          <form id="feedForm" class="feed-form">
+            <label for="feedInput">チャンネル・再生リストを登録</label>
+            <input
+              id="feedInput"
+              type="text"
+              autocomplete="off"
+              placeholder="チャンネル ID・@ハンドル・再生リスト ID・YouTube URL"
+            />
+            <button class="btn btn-primary" type="submit">登録して更新</button>
+            <button id="feedRefresh" class="btn" type="button">更新</button>
+          </form>
+          <p id="feedStatus" class="feed-status" role="status" aria-live="polite">
+            チャンネルや再生リストを入力してください。
+          </p>
+          <div id="feedResults" class="feed-results"></div>
+        </div>
         <form id="feedSettings" class="feed-settings" hidden>
+          <div class="feed-settings-head">
+            <h3>プロファイルの条件</h3>
+            <button
+              id="feedSettingsClose"
+              class="icon-btn icon-btn-sm"
+              type="button"
+              title="閉じる"
+              aria-label="条件の編集を閉じる"
+            >
+              <svg class="icon icon-sm" aria-hidden="true"><use href="#i-x"></use></svg>
+            </button>
+          </div>
           <label>名前 <input id="profileName" maxlength="80" required /></label>
-          <label
-            >登録元（1行に1つ。チャンネルID、@ハンドル、再生リストID、URL）<textarea
-              id="profileSources"
-              rows="3"
-            ></textarea>
+          <label>
+            登録元（1 行に 1 つ。チャンネル ID・@ハンドル・再生リスト ID・URL）
+            <textarea id="profileSources" rows="4" spellcheck="false"></textarea>
           </label>
           <label>関心キーワード（カンマ区切り）<input id="profileInclude" /></label>
           <label>除外キーワード（カンマ区切り）<input id="profileExclude" /></label>
-          <label>除外チャンネルID（カンマ区切り）<input id="profileExcludeChannels" /></label>
-          <label
-            >登録チャンネル優先度（IDと重みを1行ずつ、例: UC...=1.5）<textarea
-              id="profileWeights"
-              rows="2"
-            ></textarea>
+          <label>除外チャンネル ID（カンマ区切り）<input id="profileExcludeChannels" /></label>
+          <label>
+            チャンネルの優先度（1 行に「チャンネル ID=重み」。例: UC…=1.5）
+            <textarea id="profileWeights" rows="2" spellcheck="false"></textarea>
           </label>
-          <label
-            >新着重視 <input id="profileFreshness" type="range" min="0" max="100" step="10"
-          /></label>
-          <p class="feed-transfer-help">
-            外部ブラウザのYouTube動画を送るには、ブックマークレットをコピーし、ブックマークのURLに登録して使います。
-          </p>
-          <button id="copyTransferBookmark" type="button">転送用ブックマークレットをコピー</button>
+          <label>
+            新着を重視する度合い
+            <input id="profileFreshness" type="range" min="0" max="100" step="10" />
+          </label>
           <div class="feed-setting-actions">
-            <button type="submit" class="primary">保存</button
-            ><button id="feedDeleteProfile" type="button">プロファイル削除</button>
+            <button id="feedDeleteProfile" class="btn btn-danger" type="button">
+              プロファイルを削除
+            </button>
+            <button type="submit" class="btn btn-primary">保存</button>
           </div>
         </form>
-        <form id="feedForm" class="feed-form">
-          <label for="feedInput">チャンネル・再生リスト</label>
-          <input
-            id="feedInput"
-            type="text"
-            autocomplete="off"
-            placeholder="ID・@ハンドル・YouTube URL"
-          />
-          <button class="primary" type="submit">登録して更新</button
-          ><button id="feedRefresh" type="button">更新</button>
-        </form>
-        <p id="feedStatus" class="feed-status" role="status" aria-live="polite">
-          チャンネルや再生リストを入力してください。
-        </p>
-        <div id="feedResults" class="feed-results"></div>
       </section>
+
       <div id="dragOverlay" class="drag-overlay" hidden></div>
     </main>
 
-    <!-- Share Modal -->
-    <div id="shareModal" class="modal-overlay">
+    <!-- Share modal -->
+    <div id="shareModal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="共有">
       <div class="modal-content share-modal">
         <header class="modal-header">
-          <h2>Share Session</h2>
-          <button id="closeShareBtn" class="modal-close">×</button>
+          <h2>共有・書き出し</h2>
+          <button
+            id="closeShareBtn"
+            class="icon-btn modal-close"
+            type="button"
+            title="閉じる"
+            aria-label="閉じる"
+          >
+            <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+          </button>
         </header>
         <div class="modal-body share-body">
-          <label class="share-label" for="shareUrlInput">Share URL</label>
+          <label class="share-label" for="shareUrlInput">共有 URL</label>
           <div class="share-row">
-            <input id="shareUrlInput" type="text" />
-            <button id="copyShareBtn" class="primary">Copy</button>
+            <input id="shareUrlInput" type="text" spellcheck="false" />
+            <button id="copyShareBtn" class="btn btn-primary" type="button">コピー</button>
           </div>
           <div class="share-row share-actions">
-            <button id="openShareBtn">Open</button>
-            <button id="importShareBtn">Restore</button>
-            <button id="shareQrBtn">QR</button>
+            <button id="openShareBtn" class="btn" type="button">ブラウザで開く</button>
+            <button id="importShareBtn" class="btn" type="button">この URL を読み込む</button>
+            <button id="shareQrBtn" class="btn" type="button">QR コード</button>
+          </div>
+          <div id="shareQrBox" class="share-qr" hidden>
+            <img id="shareQrImg" alt="共有 URL の QR コード" />
+            <p class="hint">QR コードは外部サービス（api.qrserver.com）で生成されます。</p>
           </div>
           <hr class="share-divider" />
-          <label class="share-label">Session File</label>
+          <span class="share-label">セッションファイル</span>
           <div class="share-row share-actions">
-            <button id="exportJsonBtn">Export JSON</button>
-            <button id="importJsonBtn">Import JSON</button>
+            <button id="exportJsonBtn" class="btn" type="button">JSON に書き出す</button>
+            <button id="importJsonBtn" class="btn" type="button">JSON を読み込む</button>
             <input id="importJsonFile" type="file" accept=".json" hidden />
           </div>
-          <div id="shareStatus" class="share-status" hidden></div>
-          <div id="shareQrBox" class="share-qr" hidden>
-            <img id="shareQrImg" alt="Share QR" />
-            <p class="hint">QR is generated via an external service.</p>
-          </div>
+          <div id="shareStatus" class="share-status" role="status" hidden></div>
         </div>
       </div>
     </div>
 
-    <!-- Help Modal -->
-    <div id="helpModal" class="modal-overlay">
-      <div class="modal-content">
+    <!-- Help modal -->
+    <div
+      id="helpModal"
+      class="modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="キーボードショートカット"
+    >
+      <div class="modal-content modal-wide">
         <header class="modal-header">
           <h2>キーボードショートカット</h2>
-          <button id="closeHelpBtn" class="modal-close">×</button>
+          <button
+            id="closeHelpBtn"
+            class="icon-btn modal-close"
+            type="button"
+            title="閉じる"
+            aria-label="閉じる"
+          >
+            <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+          </button>
         </header>
         <div class="modal-body">
-          <table class="shortcut-table">
-            <tr>
-              <td><kbd>Space</kbd></td>
-              <td>全て再生/一時停止</td>
-            </tr>
-            <tr>
-              <td><kbd>M</kbd></td>
-              <td>全てミュート</td>
-            </tr>
-            <tr>
-              <td><kbd>U</kbd></td>
-              <td>全てミュート解除</td>
-            </tr>
-            <tr>
-              <td><kbd>S</kbd></td>
-              <td>全て同期</td>
-            </tr>
-            <tr>
-              <td><kbd>F</kbd></td>
-              <td>最初の動画をフルスクリーン</td>
-            </tr>
-            <tr>
-              <td><kbd>Shift+1~9</kbd></td>
-              <td>N番目の動画をフルスクリーン</td>
-            </tr>
-            <tr>
-              <td><kbd>Esc</kbd></td>
-              <td>デバッグパネルを閉じる</td>
-            </tr>
-            <tr>
-              <td><kbd>Ctrl+F</kbd> / <kbd>/</kbd></td>
-              <td>フィードを開く</td>
-            </tr>
-            <tr>
-              <td><kbd>?</kbd></td>
-              <td>このヘルプを表示</td>
-            </tr>
-          </table>
-          <p class="modal-hint">タイルをクリックするとその動画のみ音声再生（再クリックで解除）</p>
+          <div class="shortcut-groups">
+            <div class="shortcut-group">
+              <h3>再生</h3>
+              <table class="shortcut-table">
+                <tr>
+                  <td><kbd>Space</kbd></td>
+                  <td>すべて再生／一時停止</td>
+                </tr>
+                <tr>
+                  <td><kbd>S</kbd></td>
+                  <td>いますぐ同期</td>
+                </tr>
+                <tr>
+                  <td><kbd>M</kbd> / <kbd>U</kbd></td>
+                  <td>すべてミュート／ミュート解除</td>
+                </tr>
+                <tr>
+                  <td><kbd>Ctrl</kbd>+<kbd>V</kbd></td>
+                  <td>クリップボードの URL を追加</td>
+                </tr>
+              </table>
+            </div>
+            <div class="shortcut-group">
+              <h3>表示</h3>
+              <table class="shortcut-table">
+                <tr>
+                  <td><kbd>F</kbd></td>
+                  <td>クイックフィット（操作部を隠す）</td>
+                </tr>
+                <tr>
+                  <td><kbd>Shift</kbd>+<kbd>1</kbd>〜<kbd>9</kbd></td>
+                  <td>N 番目の動画をフォーカス表示</td>
+                </tr>
+                <tr>
+                  <td><kbd>F11</kbd></td>
+                  <td>没入表示（全画面）</td>
+                </tr>
+                <tr>
+                  <td><kbd>T</kbd></td>
+                  <td>ツールバーの表示切替</td>
+                </tr>
+                <tr>
+                  <td><kbd>Ctrl</kbd>+<kbd>F</kbd> / <kbd>/</kbd></td>
+                  <td>フィードを開く</td>
+                </tr>
+                <tr>
+                  <td><kbd>Esc</kbd></td>
+                  <td>フォーカス・フィード・ダイアログを閉じる</td>
+                </tr>
+                <tr>
+                  <td><kbd>?</kbd></td>
+                  <td>このヘルプを表示</td>
+                </tr>
+              </table>
+            </div>
+          </div>
+          <p class="modal-hint">
+            タイルをダブルクリックするとフォーカス表示になります。音声マスターはタイル右上のスピーカーボタンで切り替え、ソロ／ダッキングは再生オプションで選べます。フレームレス時は
+            <kbd>Alt</kbd> を押しながらドラッグするとウィンドウを移動できます。
+          </p>
         </div>
       </div>
     </div>

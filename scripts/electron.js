@@ -3,6 +3,7 @@
  * @brief Electron frameless mode integration and window controls.
  */
 import { state } from './state.js';
+import { icon } from './icons.js';
 
 const windowFrameToggleBtn = document.getElementById('windowFrameToggleBtn');
 const windowControls = document.getElementById('windowControls');
@@ -23,9 +24,12 @@ function applyFramelessState(isFrameless) {
   document.body.classList.toggle('frameless-mode', isFrameless);
   if (windowFrameToggleBtn) {
     windowFrameToggleBtn.classList.toggle('success', isFrameless);
-    const label = isFrameless ? 'フレーム付きに戻す' : 'フレームレス';
+    const label = isFrameless ? 'ウィンドウ枠を表示' : 'ウィンドウ枠を隠す（フレームレス）';
     windowFrameToggleBtn.title = label;
-    windowFrameToggleBtn.setAttribute('aria-label', label);
+    const labelEl = windowFrameToggleBtn.querySelector('.menu-item-label');
+    if (labelEl) {
+      labelEl.textContent = label;
+    }
   }
   if (windowControls) {
     windowControls.hidden = !isFrameless;
@@ -56,9 +60,9 @@ function ensureFramelessDragHandle() {
   dragHandle.id = 'framelessDragHandle';
   dragHandle.className = 'frameless-drag-handle';
   dragHandle.type = 'button';
-  dragHandle.textContent = 'Drag';
-  dragHandle.title = 'Window drag';
-  dragHandle.setAttribute('aria-label', 'Window drag');
+  dragHandle.appendChild(icon('move', 'icon-sm'));
+  dragHandle.title = 'ドラッグでウィンドウを移動';
+  dragHandle.setAttribute('aria-label', 'ウィンドウを移動');
   content.insertBefore(dragHandle, content.firstChild);
 }
 
@@ -101,7 +105,10 @@ export function initElectron() {
   syncWindowModeFromMain();
   initDragMode();
 
-  if (windowFrameToggleBtn && hasElectronWindowBridge()) {
+  if (windowFrameToggleBtn && !hasElectronWindowBridge()) {
+    // Window frames only exist in the desktop app.
+    windowFrameToggleBtn.hidden = true;
+  } else if (windowFrameToggleBtn) {
     windowFrameToggleBtn.addEventListener('click', async () => {
       try {
         await window.electronWindow.setFramelessMode(!state.framelessModeEnabled);

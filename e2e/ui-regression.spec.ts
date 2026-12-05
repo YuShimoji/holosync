@@ -21,12 +21,11 @@ test.describe('UI Regression', () => {
   test('layout select changes grid class', async ({ page }) => {
     const grid = page.locator('#grid');
 
-    // ツールバーはデフォルト非表示のため、サイドバー経由で表示する
-    await page.click('#sidebarToolbarToggle');
+    // ツールバーは既定で表示される
     await expect(page.locator('body')).not.toHaveClass(/toolbar-collapsed/);
 
-    // 初期状態: auto (fitmode.js が auto-dynamic クラスを付与)
-    await expect(grid).toHaveClass(/grid/);
+    // 初期状態: auto（動的な列数で埋める）
+    await expect(grid).toHaveClass(/layout-auto-dynamic/);
 
     // 2列に切替
     await page.selectOption('#layoutSelect', '2');
@@ -39,9 +38,9 @@ test.describe('UI Regression', () => {
     await page.selectOption('#layoutSelect', 'theater');
     await expect(grid).toHaveClass('grid layout-theater');
 
-    // 自動に戻す (fitmode.js が auto-dynamic クラスを付与する)
+    // 自動に戻す
     await page.selectOption('#layoutSelect', 'auto');
-    await expect(grid).toHaveClass(/grid/);
+    await expect(grid).toHaveClass('grid layout-auto-dynamic');
   });
 
   test('dense gallery fits more tiles when chrome is collapsed and persists', async ({ page }) => {
@@ -92,6 +91,8 @@ test.describe('UI Regression', () => {
 
     await page.click('#sidebarToggle');
     await expect(page.locator('body')).toHaveClass(/sidebar-collapsed/);
+    await page.click('#toolbarToggleBtn');
+    await expect(page.locator('body')).toHaveClass(/toolbar-collapsed/);
     await page.waitForTimeout(350);
 
     await expect(page.locator('#grid')).toHaveAttribute('data-dense-cols', '3');
@@ -110,10 +111,6 @@ test.describe('UI Regression', () => {
 
   test('sidebar toggle collapses and expands', async ({ page }) => {
     const body = page.locator('body');
-
-    // ツールバーを先に表示（#sidebarOpen はツールバー内にあるため）
-    await page.click('#sidebarToolbarToggle');
-    await expect(body).not.toHaveClass(/toolbar-collapsed/);
 
     // 初期状態: サイドバー展開中
     await expect(body).not.toHaveClass(/sidebar-collapsed/);
@@ -136,13 +133,8 @@ test.describe('UI Regression', () => {
     const body = page.locator('body');
     const btn = page.locator('#immersiveToggleBtn');
 
-    // ツールバーを先に表示
-    await page.click('#sidebarToolbarToggle');
-    await expect(body).not.toHaveClass(/toolbar-collapsed/);
-
-    // SP-021 UX 整理で immersive ボタンは toolbar の "詳細設定" details 内に移動。
-    // <details open> を直接切替えてアクセス可能にする。
-    await page.locator('.toolbar-details').evaluate((el: HTMLDetailsElement) => (el.open = true));
+    // 没入表示はコマンドバーの「その他の操作」メニュー内にある
+    await page.locator('.toolbar-more-btn').click();
 
     // headless環境ではrequestFullscreenの失敗→fullscreenchangeで
     // immersive-modeが即解除されるため、fullscreen APIをスタブ化
@@ -176,7 +168,6 @@ test.describe('UI Regression', () => {
   test('immersive mode does not overwrite persisted chrome state', async ({ page }) => {
     const body = page.locator('body');
 
-    await page.click('#sidebarToolbarToggle');
     await expect(body).not.toHaveClass(/toolbar-collapsed/);
 
     await page.click('#sidebarToggle');
@@ -188,8 +179,7 @@ test.describe('UI Regression', () => {
       document.documentElement.requestFullscreen = async () => {};
     });
 
-    // immersive ボタンは詳細設定 details 内にある
-    await page.locator('.toolbar-details').evaluate((el: HTMLDetailsElement) => (el.open = true));
+    await page.locator('.toolbar-more-btn').click();
 
     await page.click('#immersiveToggleBtn');
     await expect(body).toHaveClass(/immersive-mode/);
@@ -205,21 +195,27 @@ test.describe('UI Regression', () => {
 
   test('toolbar toggle collapses and expands', async ({ page }) => {
     const body = page.locator('body');
-    const sidebarToggleBtn = page.locator('#sidebarToolbarToggle');
 
-    // 初期状態: ツールバーはデフォルトで非表示（toolbarCollapsed=null→true）
-    await expect(body).toHaveClass(/toolbar-collapsed/);
-    await expect(sidebarToggleBtn).toHaveText('\u30c4\u30fc\u30eb\u30d0\u30fc\u3092\u8868\u793a');
-
-    // サイドバー内のトグルボタンで表示
-    await page.click('#sidebarToolbarToggle');
+    // 初期状態: ツールバーは表示（古い「非表示」設定は引き継がない）
     await expect(body).not.toHaveClass(/toolbar-collapsed/);
-    await expect(sidebarToggleBtn).toHaveText('\u30c4\u30fc\u30eb\u30d0\u30fc\u3092\u96a0\u3059');
 
-    // ツールバー内のボタンで再非表示
+    // コマンドバーのボタンで隠す
     await page.click('#toolbarToggleBtn');
     await expect(body).toHaveClass(/toolbar-collapsed/);
-    await expect(sidebarToggleBtn).toHaveText('\u30c4\u30fc\u30eb\u30d0\u30fc\u3092\u8868\u793a');
+
+    // T キーで戻す
+    await page.keyboard.press('t');
+    await expect(body).not.toHaveClass(/toolbar-collapsed/);
+
+    // 隠した状態は再読み込み後も保持される
+    await page.click('#toolbarToggleBtn');
+    // 保存は IndexedDB への非同期書き込みなので、書き込み完了を待ってから再読み込みする
+    await page.waitForFunction(async () => {
+      const { storageAdapter } = await import('/scripts/storage.js');
+      return (await storageAdapter.getItem('toolbarCollapsed')) === true;
+    });
+    await page.reload({ waitUntil: 'load' });
+    await expect(body).toHaveClass(/toolbar-collapsed/);
   });
 
   // ── 5. ダークモードトグル ────────────────────────────────
@@ -227,16 +223,20 @@ test.describe('UI Regression', () => {
   test('dark mode toggle switches data-theme attribute', async ({ page }) => {
     const html = page.locator('html');
 
-    // 初期状態: ライトモード（data-theme属性なし）
-    await expect(html).not.toHaveAttribute('data-theme', 'dark');
-
-    // ダークモードON
-    await page.click('#darkModeToggle');
+    // 初期状態: ダーク（既定）
     await expect(html).toHaveAttribute('data-theme', 'dark');
 
-    // ダークモードOFF
+    // ライトへ切替
     await page.click('#darkModeToggle');
-    await expect(html).not.toHaveAttribute('data-theme', 'dark');
+    await expect(html).toHaveAttribute('data-theme', 'light');
+
+    // 再読み込み後も保持される
+    await page.reload({ waitUntil: 'load' });
+    await expect(html).toHaveAttribute('data-theme', 'light');
+
+    // ダークへ戻す
+    await page.click('#darkModeToggle');
+    await expect(html).toHaveAttribute('data-theme', 'dark');
   });
 
   // ── 6. ヘルプモーダル開閉 ────────────────────────────────
@@ -247,11 +247,8 @@ test.describe('UI Regression', () => {
     // 初期状態: 非表示
     await expect(modal).not.toHaveClass(/active/);
 
-    // ヘルプボタンはアコーディオン（設定）内にある場合があるので開く
-    const settingsAccordion = page.locator('#accordionSettings');
-    await settingsAccordion.evaluate((el: HTMLDetailsElement) => (el.open = true));
-
-    // 開く
+    // 開く（「その他の操作」メニューから）
+    await page.locator('.toolbar-more-btn').click();
     await page.click('#showHelpBtn');
     await expect(modal).toHaveClass(/active/);
 
@@ -259,8 +256,8 @@ test.describe('UI Regression', () => {
     await page.click('#closeHelpBtn');
     await expect(modal).not.toHaveClass(/active/);
 
-    // 再度開いてオーバーレイクリックで閉じる
-    await page.click('#showHelpBtn');
+    // ? キーで再度開き、オーバーレイクリックで閉じる
+    await page.keyboard.press('?');
     await expect(modal).toHaveClass(/active/);
     await modal.click({ position: { x: 5, y: 5 } });
     await expect(modal).not.toHaveClass(/active/);
@@ -280,5 +277,68 @@ test.describe('UI Regression', () => {
     await page.waitForTimeout(800);
     // No preview cards should appear for invalid URL
     await expect(page.locator('#urlPreviewList .sb-result-card')).toHaveCount(0);
+  });
+
+  // ── 8. 総改修で追加した導線 ──────────────────────────────
+
+  test('add composer sits on the empty stage and moves to the sidebar', async ({ page }) => {
+    await page.route(/(youtube|ytimg|googlevideo)\.com/, (route) => route.abort());
+    await expect(page.locator('body')).toHaveClass(/no-videos/);
+    await expect(page.locator('#composerStage #addComposer')).toHaveCount(1);
+    await page.evaluate(async () => {
+      const { createTile } = await import('/scripts/player.js');
+      createTile('AAAAAAAAAAA');
+    });
+    await expect(page.locator('#composerHome #addComposer')).toHaveCount(1);
+    await expect(page.locator('#stageEmpty')).toBeHidden();
+    await expect(page.locator('#debugToggle')).toHaveAttribute('data-state', 'solo');
+  });
+
+  test('selected candidates can be added as one queued tile', async ({ page }) => {
+    await page.route(/(youtube|ytimg|googlevideo)\.com/, (route) => route.abort());
+    await page.fill(
+      '#urlAddInput',
+      ['AAAAAAAAAAA', 'BBBBBBBBBBB'].map((id) => `https://www.youtube.com/watch?v=${id}`).join('\n')
+    );
+    await expect(page.locator('#urlPreviewList .sb-result-card')).toHaveCount(2);
+    await expect(page.locator('#urlAddQueue')).toBeEnabled();
+    await page.click('#urlAddQueue');
+    await expect(page.locator('.tile')).toHaveCount(1);
+    await expect(page.locator('.tile .queue-indicator')).toHaveText('1 / 2');
+    await expect(page.locator('#urlAddInput')).toHaveValue('');
+  });
+
+  test('Shift+number focuses the matching tile', async ({ page }) => {
+    await page.route(/(youtube|ytimg|googlevideo)\.com/, (route) => route.abort());
+    await page.evaluate(async () => {
+      const { createTile } = await import('/scripts/player.js');
+      createTile('AAAAAAAAAAA');
+      createTile('BBBBBBBBBBB');
+    });
+    await page.locator('body').press('Shift+Digit2');
+    await expect(page.locator('.tile').nth(1)).toHaveClass(/focus-target/);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('body')).not.toHaveClass(/focus-mode/);
+  });
+
+  test('sync settings survive a reload', async ({ page }) => {
+    await page.locator('#tabSettings').click();
+    await page.locator('#toleranceMs').evaluate((el: HTMLInputElement) => {
+      // range の step は 100 なので、刻みに乗る値を使う
+      el.value = '600';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await page.locator('#retryOnError').uncheck();
+    await page.reload({ waitUntil: 'load' });
+    await page.locator('#tabSettings').click();
+    await expect(page.locator('#toleranceMs')).toHaveValue('600');
+    await expect(page.locator('#toleranceValue')).toHaveText('600');
+    await expect(page.locator('#retryOnError')).not.toBeChecked();
+    const tolerance = await page.evaluate(async () => {
+      const { SYNC_SETTINGS } = await import('/scripts/state.js');
+      return SYNC_SETTINGS.toleranceMs;
+    });
+    expect(tolerance).toBe(600);
   });
 });

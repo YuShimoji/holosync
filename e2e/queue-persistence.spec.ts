@@ -53,6 +53,7 @@ test('share URL and JSON export/import restore both duplicate tiles and queue po
   await prepare(page);
   await seed(page);
   await page.evaluate(async () => (await import('/scripts/ui.js')).setToolbarCollapsed(false));
+  await page.locator('.toolbar-more-btn').click();
   await page.locator('#shareBtn').click();
   const shareUrl = await page.locator('#shareUrlInput').inputValue();
   const downloadPromise = page.waitForEvent('download');
@@ -91,7 +92,7 @@ test('new and legacy presets load with tile cleanup and separate same-video entr
   page.on('dialog', (dialog) => dialog.accept());
   await page.evaluate(async () => {
     (await import('/scripts/ui.js')).setSidebarCollapsed(false);
-    document.querySelector('#accordionLibrary').open = true;
+    (await import('/scripts/ui.js')).selectSidebarTab('library');
   });
   await page.locator('#presetNameInput').fill('Queue test');
   await page.locator('#savePresetBtn').click();

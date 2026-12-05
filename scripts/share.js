@@ -137,10 +137,10 @@ export function initShare() {
     const copied = await copyToClipboard(url);
     if (copied) {
       shareBtn.classList.add('success');
-      setShareStatus('Copied to clipboard.');
+      setShareStatus('共有リンクをクリップボードにコピーしました。');
       setTimeout(() => shareBtn.classList.remove('success'), 1200);
     } else {
-      setShareStatus('Copy failed. Please copy manually.', true);
+      setShareStatus('コピーできませんでした。上のリンクを手動でコピーしてください。', true);
     }
   });
 
@@ -158,18 +158,18 @@ export function initShare() {
     copyShareBtn.addEventListener('click', async () => {
       const url = normalizeShareUrl(shareUrlInput.value);
       if (!url) {
-        setShareStatus('Invalid URL.', true);
+        setShareStatus('リンクの形式が正しくありません。', true);
         return;
       }
       const copied = await copyToClipboard(url);
-      setShareStatus(copied ? 'Copied to clipboard.' : 'Copy failed.', !copied);
+      setShareStatus(copied ? 'コピーしました。' : 'コピーできませんでした。', !copied);
     });
   }
   if (openShareBtn) {
     openShareBtn.addEventListener('click', () => {
       const url = normalizeShareUrl(shareUrlInput.value);
       if (!url) {
-        setShareStatus('Invalid URL.', true);
+        setShareStatus('リンクの形式が正しくありません。', true);
         return;
       }
       if (window.electronShell?.openExternal) {
@@ -186,7 +186,7 @@ export function initShare() {
     importShareBtn.addEventListener('click', () => {
       const url = normalizeShareUrl(shareUrlInput.value);
       if (!url) {
-        setShareStatus('Invalid URL.', true);
+        setShareStatus('リンクの形式が正しくありません。', true);
         return;
       }
       window.location.href = url;
@@ -196,14 +196,14 @@ export function initShare() {
     shareQrBtn.addEventListener('click', () => {
       const url = normalizeShareUrl(shareUrlInput.value);
       if (!url) {
-        setShareStatus('Invalid URL.', true);
+        setShareStatus('リンクの形式が正しくありません。', true);
         return;
       }
       shareQrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(
         url
       )}`;
       shareQrBox.hidden = false;
-      setShareStatus('QR generated.');
+      setShareStatus('QR コードを作成しました。');
     });
   }
 
@@ -222,7 +222,7 @@ export function initShare() {
       a.download = `holosync-session-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      setShareStatus('Session exported.');
+      setShareStatus('セッションを JSON で書き出しました。');
     });
   }
 
@@ -240,7 +240,7 @@ export function initShare() {
           const shareUrl = storageAdapter.generateShareUrl(imported);
           window.location.href = shareUrl;
         } catch (err) {
-          setShareStatus('Invalid JSON file.', true);
+          setShareStatus('JSON ファイルを読み込めませんでした。', true);
           console.warn('JSON import failed:', err);
         }
       };

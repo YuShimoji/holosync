@@ -4,8 +4,9 @@
  */
 import { storageAdapter } from './storage.js';
 import { videos, state, MIN_TILE_WIDTH, ASPECT_RATIO, SYNC_GROUPS } from './state.js';
-import { persistVideos } from './player.js';
+import { persistVideos, applySyncGroupUI } from './player.js';
 import { planDenseLayout } from './dense-layout-planner.js';
+import { setAutoDynamicLayout } from './fitmode.js';
 
 const gridEl = document.getElementById('grid');
 const layoutSelect = document.getElementById('layoutSelect');
@@ -401,6 +402,7 @@ function handleLayoutChange(layout) {
   clearDenseMosaicLayout();
 
   if (layout === 'free') {
+    setAutoDynamicLayout(false);
     state.cellColumns = 4; // Default for free mode
     enableCellMode();
   } else {
@@ -408,6 +410,8 @@ function handleLayoutChange(layout) {
     if (layout !== 'auto') {
       gridEl.classList.add('layout-' + layout);
     }
+    // "Auto" picks the column count that fills the stage (fitmode.js).
+    setAutoDynamicLayout(layout === 'auto');
     if (layout === '1') {
       state.cellColumns = 1;
     } else if (layout === '2') {
@@ -609,17 +613,7 @@ function setSyncGroup(entry, groupId) {
     return;
   }
   entry.syncGroupId = groupId;
-  // Update badge
-  const badge = entry.tile?.querySelector('.tile-sync-badge');
-  if (badge) {
-    if (groupId) {
-      badge.textContent = groupId;
-      badge.classList.remove('no-sync');
-    } else {
-      badge.textContent = '独立';
-      badge.classList.add('no-sync');
-    }
-  }
+  applySyncGroupUI(entry.tile, groupId);
   persistVideos();
 }
 

@@ -69,7 +69,8 @@ const MOCK_TILE_STYLE = `
 async function resetApp(page: Page) {
   await page.route(/(youtube|ytimg|googlevideo)\.com/, (route) => route.abort());
   await page.goto('/', { waitUntil: 'load' });
-  await page.waitForSelector('#grid');
+  // セッション復元が終わるまで待つ（復元前に消すと、後から復元分が足される）
+  await page.waitForSelector('body:not(.app-booting)', { state: 'attached' });
 
   await page.evaluate(async () => {
     const { videos, playerStates } = await import('/scripts/state.js');

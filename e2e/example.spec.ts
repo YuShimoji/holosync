@@ -22,8 +22,9 @@ test.describe('HoloSync Basic Functionality', () => {
 
   test('page loads successfully', async ({ page }) => {
     await expect(page).toHaveTitle(/HoloSync/);
-    await expect(page.locator('#grid')).toBeVisible();
-    await expect(page.locator('#urlAddInput')).toBeVisible();
+    // With no videos the stage shows the add composer instead of an empty grid.
+    await expect(page.locator('#stageEmpty')).toBeVisible();
+    await expect(page.locator('#composerStage #urlAddInput')).toBeVisible();
   });
 
   test('can add YouTube video', async ({ page }) => {

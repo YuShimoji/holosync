@@ -1,0 +1,117 @@
+/* HoloSync design tokens — Operator Desk.
+   Color roles are fixed across the app:
+     accent = sync / selection / primary action
+     live   = live broadcast
+     warn   = needs attention
+     danger = destructive action or error
+   The stage stays dark in both themes so video is never framed by white. */
+
+:root {
+  /* Layout */
+  --sidebar-width: 320px;
+  --sidebar-collapsed-width: 0px;
+  --toolbar-height: 44px;
+  --dense-tile-min: 190px;
+  --dense-tile-min-compact: 180px;
+  --control-h: 32px;
+  --control-h-sm: 26px;
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-lg: 10px;
+  --radius-pill: 999px;
+
+  /* Type */
+  --font-ui:
+    'Segoe UI', 'Yu Gothic UI', 'Hiragino Sans', 'Noto Sans JP', Meiryo, system-ui, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', Consolas, 'SFMono-Regular', monospace;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-lg: 15px;
+  --text-xl: 20px;
+
+  /* Motion */
+  --dur: 140ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --sidebar-transition: 200ms var(--ease);
+
+  /* Stage and on-video overlays (theme independent) */
+  --stage-bg: #070b14;
+  --stage-tile: #101a2f;
+  --stage-line: rgba(148, 163, 184, 0.24);
+  --stage-text: #c3cee2;
+  --stage-text-2: #7f8dab;
+  --overlay-bg: rgba(7, 11, 20, 0.8);
+  --overlay-bg-strong: rgba(7, 11, 20, 0.92);
+  --overlay-line: rgba(255, 255, 255, 0.16);
+  --overlay-text: #f1f5fb;
+  --overlay-text-2: rgba(241, 245, 251, 0.72);
+  --overlay-hover: rgba(255, 255, 255, 0.14);
+  --on-video-accent: #22d3ee;
+  --on-video-live: #ff5a6a;
+}
+
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0b1220;
+  --surface: #0f172a;
+  --surface-2: #162036;
+  --surface-3: #1e2b47;
+  --popover: #18233b;
+  --border: #243049;
+  --border-strong: #37476b;
+  --text: #e6ebf5;
+  --text-2: #a7b3ca;
+  --text-3: #7c8aa6;
+  --accent: #22d3ee;
+  --accent-hover: #67e8f9;
+  --accent-ink: #04222b;
+  --accent-soft: rgba(34, 211, 238, 0.14);
+  --accent-line: rgba(34, 211, 238, 0.45);
+  --live: #ff5a6a;
+  --live-soft: rgba(255, 90, 106, 0.16);
+  --warn: #fbbf24;
+  --warn-soft: rgba(251, 191, 36, 0.14);
+  --ok: #34d399;
+  --ok-soft: rgba(52, 211, 153, 0.14);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.14);
+  --danger-fill: #dc2626;
+  --shadow-pop: 0 12px 32px rgba(2, 6, 23, 0.55), 0 2px 6px rgba(2, 6, 23, 0.4);
+  --scrim: rgba(2, 6, 23, 0.66);
+  --scrollbar: #33415f;
+  --scrollbar-hover: #475881;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: #e9edf4;
+  --surface: #f6f8fb;
+  --surface-2: #ffffff;
+  --surface-3: #e7ecf4;
+  --popover: #ffffff;
+  --border: #d3dae6;
+  --border-strong: #b1bccd;
+  --text: #15203a;
+  --text-2: #46546f;
+  --text-3: #66738c;
+  --accent: #0e7490;
+  --accent-hover: #155e75;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(14, 116, 144, 0.1);
+  --accent-line: rgba(14, 116, 144, 0.42);
+  --live: #d6213f;
+  --live-soft: rgba(214, 33, 63, 0.1);
+  --warn: #a8530a;
+  --warn-soft: rgba(217, 119, 6, 0.14);
+  --ok: #047857;
+  --ok-soft: rgba(4, 120, 87, 0.12);
+  --danger: #b91c1c;
+  --danger-soft: rgba(185, 28, 28, 0.1);
+  --danger-fill: #dc2626;
+  --shadow-pop: 0 12px 28px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.1);
+  --scrim: rgba(15, 23, 42, 0.45);
+  --scrollbar: #c2cad8;
+  --scrollbar-hover: #9eaabd;
+}

@@ -40,3 +40,5 @@ dist-build/
 .codex/
 .claude/last-compact-snapshot.md
 .claude/*.lock
+
+.recordinator-local/
