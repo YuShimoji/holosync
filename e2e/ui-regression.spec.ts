@@ -107,6 +107,50 @@ test.describe('UI Regression', () => {
     await expect(page.locator('#grid')).toHaveClass(/layout-dense/);
   });
 
+  test('auto layout keeps every tile inside the stage below the command bar', async ({ page }) => {
+    await page.route(/(youtube|ytimg|googlevideo)\.com/, (route) => route.abort());
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    await page.evaluate(async () => {
+      const { videos, playerStates } = await import('/scripts/state.js');
+      const { createTile } = await import('/scripts/player.js');
+      videos.splice(0, videos.length);
+      playerStates.clear();
+      document.querySelector('#grid')?.replaceChildren();
+      ['AutoFit0001', 'AutoFit0002', 'AutoFit0003'].forEach((id) => createTile(id));
+    });
+    await expect(page.locator('.tile')).toHaveCount(3);
+    await expect(page.locator('#grid')).toHaveClass(/layout-auto-dynamic/);
+
+    // サイドバーを畳むと 2 列・2 行になり、16:9 のままだとツールバーの分だけ下にはみ出す
+    await page.click('#sidebarToggle');
+    await expect(page.locator('body')).toHaveClass(/sidebar-collapsed/);
+    const overflow = () =>
+      page.evaluate(() => {
+        const content = document.querySelector('#content')!;
+        return content.scrollHeight - content.clientHeight;
+      });
+    const rowHeight = () =>
+      page.evaluate(
+        () =>
+          parseFloat(
+            (document.querySelector('#grid') as HTMLElement).style.getPropertyValue(
+              '--auto-row-height'
+            )
+          ) || 0
+      );
+    // 畳み終わると行の高さで収める配置に切り替わる
+    await expect.poll(rowHeight).toBeGreaterThan(0);
+    await expect.poll(overflow).toBeLessThanOrEqual(1);
+
+    // ツールバーを隠すと空いた高さを使って行の高さを計算し直す
+    const withToolbar = await rowHeight();
+    await page.click('#toolbarToggleBtn');
+    await expect(page.locator('body')).toHaveClass(/toolbar-collapsed/);
+    await expect.poll(rowHeight).toBeGreaterThan(withToolbar);
+    await expect.poll(overflow).toBeLessThanOrEqual(1);
+  });
+
   // ── 2. サイドバー折りたたみ ──────────────────────────────
 
   test('sidebar toggle collapses and expands', async ({ page }) => {
@@ -125,6 +169,21 @@ test.describe('UI Regression', () => {
     // 再展開
     await page.click('#sidebarOpen');
     await expect(body).not.toHaveClass(/sidebar-collapsed/);
+  });
+
+  test('narrow window keeps the stage visible under the floating sidebar', async ({ page }) => {
+    // 760px 以下ではサイドバーが fixed で浮くため、main が幅 0 の列へ落ちないこと
+    await page.setViewportSize({ width: 760, height: 560 });
+    const stageWidth = () =>
+      page.evaluate(() => document.querySelector('#content')!.getBoundingClientRect().width);
+
+    // grid 列幅はトランジションするので、落ち着くまで待つ
+    await expect.poll(stageWidth).toBeGreaterThan(700);
+    await expect(page.locator('.content-toolbar')).toBeVisible();
+
+    await page.click('#sidebarToggle');
+    await expect(page.locator('body')).toHaveClass(/sidebar-collapsed/);
+    await expect.poll(stageWidth).toBeGreaterThan(700);
   });
 
   // ── 3. 没入表示モード ────────────────────────────────────

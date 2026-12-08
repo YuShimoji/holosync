@@ -25,8 +25,9 @@ const fitState = {
 // ── Dynamic column calculation ─────────────────────────────
 // Given video count & container size, find optimal column count
 // that minimizes wasted space while fitting all tiles in view.
+// containerW/H are the grid's content box; gaps are the grid's column/row gaps.
 // Returns { cols, rowHeight } where rowHeight is null when 16:9 fits naturally.
-function calcOptimalLayout(containerW, containerH, count) {
+function calcOptimalLayout(containerW, containerH, count, colGap = 0, rowGap = 0) {
   if (count <= 1) {
     const naturalH = containerW * (9 / 16);
     const rowHeight = naturalH > containerH ? Math.floor(containerH) : null;
@@ -39,22 +40,23 @@ function calcOptimalLayout(containerW, containerH, count) {
 
   for (let cols = 1; cols <= count; cols++) {
     const rows = Math.ceil(count / cols);
-    const cellW = containerW / cols;
+    const cellW = (containerW - colGap * (cols - 1)) / cols;
+    const rowsH = containerH - rowGap * (rows - 1); // height left for the rows themselves
     const naturalH = cellW * (9 / 16);
     const usedH = rows * naturalH;
 
     let rowH = null;
     let actualCellH = naturalH;
 
-    if (usedH > containerH) {
+    if (usedH > rowsH) {
       // Tiles overflow — constrain row height to fit all rows
-      rowH = Math.floor(containerH / rows);
+      rowH = Math.floor(rowsH / rows);
       actualCellH = rowH;
     }
 
     // Score: prefer layouts that fill the screen with minimal waste
     // and keep tiles close to 16:9 aspect ratio
-    const fillRatio = (rows * actualCellH) / containerH; // 1.0 = perfect fit
+    const fillRatio = (rows * actualCellH) / rowsH; // 1.0 = perfect fit
     const aspectDeviation = Math.abs(actualCellH / cellW - 9 / 16);
     const score = fillRatio - aspectDeviation * 2; // penalize aspect distortion
 
@@ -72,11 +74,18 @@ function applyDynamicColumns() {
   if (!gridEl.classList.contains('layout-auto-dynamic')) {
     return;
   }
+  // Measure the space the tiles really get: the scroll box minus what sits above the
+  // grid (the sticky command bar) and the grid's own padding and gaps.
   const contentEl = gridEl.parentElement;
-  const w = contentEl ? contentEl.clientWidth : gridEl.clientWidth;
-  const h = contentEl ? contentEl.clientHeight : gridEl.clientHeight;
+  const cs = getComputedStyle(gridEl);
+  const px = (v) => parseFloat(v) || 0;
+  const above = contentEl && gridEl.offsetParent === contentEl ? gridEl.offsetTop : 0;
+  const outerW = contentEl ? contentEl.clientWidth : gridEl.clientWidth;
+  const outerH = contentEl ? contentEl.clientHeight - above : gridEl.clientHeight;
+  const w = outerW - px(cs.paddingLeft) - px(cs.paddingRight);
+  const h = outerH - px(cs.paddingTop) - px(cs.paddingBottom);
   const count = videos.length;
-  const { cols, rowHeight } = calcOptimalLayout(w, h, count);
+  const { cols, rowHeight } = calcOptimalLayout(w, h, count, px(cs.columnGap), px(cs.rowGap));
   gridEl.style.setProperty('--auto-cols', String(cols));
   if (rowHeight) {
     gridEl.style.setProperty('--auto-row-height', rowHeight + 'px');
@@ -345,6 +354,11 @@ export function initFitMode(deps) {
   const contentEl = gridEl.parentElement;
   if (contentEl) {
     ro.observe(contentEl);
+    // The command bar's height (wrap, collapse) changes the room left for tiles.
+    const toolbarEl = contentEl.querySelector('.content-toolbar');
+    if (toolbarEl) {
+      ro.observe(toolbarEl);
+    }
   }
   // Re-fit when tiles are added or removed from any entry point.
   new MutationObserver(() => applyDynamicColumns()).observe(gridEl, { childList: true });

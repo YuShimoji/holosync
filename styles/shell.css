@@ -146,6 +146,8 @@ body.immersive-mode .sidebar {
 
 /* ── Content and command bar ─────────────────────────── */
 .content {
+  /* Pinned to the stage column: a fixed (out-of-flow) sidebar must not let it fall into column 1. */
+  grid-column: 2;
   position: relative;
   display: flex;
   flex-direction: column;
