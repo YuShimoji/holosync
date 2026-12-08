@@ -34,7 +34,7 @@ export async function fetchPlaylistItems(playlistId, maxItems = 50) {
     if (!response.ok) {
       const errBody = await response.json().catch(() => ({}));
       const reason = errBody?.error?.message || `HTTP ${response.status}`;
-      throw new Error(`プレイリスト取得失敗: ${reason}`);
+      throw new Error(`再生リストを取得できませんでした: ${reason}`);
     }
     const data = await response.json();
     for (const item of data.items) {

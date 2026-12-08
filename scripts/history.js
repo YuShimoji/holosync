@@ -34,8 +34,7 @@ function renderWatchHistory(history) {
   if (!history.length) {
     const empty = document.createElement('li');
     empty.className = 'watch-history-empty panel-empty';
-    empty.textContent =
-      '5 \u79d2\u4ee5\u4e0a\u518d\u751f\u3057\u305f\u52d5\u753b\u304c\u3001\u3053\u3053\u306b\u65b0\u3057\u3044\u9806\u3067\u4e26\u3073\u307e\u3059\u3002';
+    empty.textContent = '5 秒以上再生した動画が、ここに新しい順で並びます。';
     watchHistoryList.appendChild(empty);
     renderTopChannels(history);
     return;
@@ -52,7 +51,7 @@ function renderWatchHistory(history) {
     title.className = 'watch-history-open';
     title.type = 'button';
     title.textContent = label;
-    title.title = `\u300c${label}\u300d\u3092\u8ffd\u52a0`;
+    title.title = `「${label}」を追加`;
 
     const addBtn = document.createElement('button');
     addBtn.type = 'button';
@@ -61,10 +60,10 @@ function renderWatchHistory(history) {
       addBtn.classList.add('added');
       addBtn.disabled = true;
       addBtn.replaceChildren(icon('check', 'icon-sm'));
-      setLabel(addBtn, '\u8ffd\u52a0\u6e08\u307f');
+      setLabel(addBtn, '追加済み');
     };
     addBtn.appendChild(icon('plus', 'icon-sm'));
-    setLabel(addBtn, `\u300c${label}\u300d\u3092\u8ffd\u52a0`);
+    setLabel(addBtn, `「${label}」を追加`);
     if (hasVideo(item.id)) {
       markAdded();
     }
@@ -73,7 +72,7 @@ function renderWatchHistory(history) {
       if (!hasVideo(item.id) && _createTile) {
         _createTile(item.id);
         markAdded();
-        showToast(`\u300c${label}\u300d\u3092\u8ffd\u52a0\u3057\u307e\u3057\u305f\u3002`);
+        showToast(`「${label}」を追加しました。`);
       }
     };
     title.addEventListener('click', add);
@@ -150,17 +149,17 @@ function renderTopChannels(history) {
     const name = document.createElement('span');
     name.className = 'top-channel-name';
     name.textContent = ch.name;
-    name.title = `${ch.count}\u56de\u8996\u8074`;
+    name.title = `${ch.count}回視聴`;
 
     const count = document.createElement('span');
     count.className = 'top-channel-count';
-    count.textContent = `${ch.count}\u56de`;
+    count.textContent = `${ch.count}回`;
 
     const searchBtn = document.createElement('button');
     searchBtn.type = 'button';
     searchBtn.className = 'list-row-btn top-channel-search';
-    searchBtn.textContent = '\u691c\u7d22';
-    searchBtn.title = `${ch.name} \u306e\u6700\u65b0\u52d5\u753b\u3092\u691c\u7d22`;
+    searchBtn.textContent = '検索';
+    searchBtn.title = `${ch.name} の最新動画を検索`;
     searchBtn.addEventListener('click', () => {
       if (_onSearchChannel) {
         _onSearchChannel(ch.name);
@@ -362,14 +361,14 @@ export async function loadSuggestions() {
     card.innerHTML = `
       <img class="suggestion-thumb" src="${thumbUrl}" alt="" loading="lazy" />
       <div class="suggestion-title">${escapeHtml(s.title)}</div>
-      <span class="suggestion-source">${s.source === 'channel' ? '\u30c1\u30e3\u30f3\u30cd\u30eb' : '\u5c65\u6b74'}</span>
+      <span class="suggestion-source">${s.source === 'channel' ? 'チャンネル' : '履歴'}</span>
     `;
 
     card.addEventListener('click', () => {
       if (!hasVideo(s.id) && _createTile) {
         _createTile(s.id);
         card.classList.add('added');
-        showToast(`${s.title} \u3092\u8ffd\u52a0\u3057\u307e\u3057\u305f`);
+        showToast(`${s.title} を追加しました`);
       }
     });
 

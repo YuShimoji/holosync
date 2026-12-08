@@ -109,7 +109,7 @@ export function createController(deps) {
       zoomIframe.style.transformOrigin = `${videoEntry.zoomOriginX ?? 50}% ${value}%`;
       persistVideos();
     });
-    addSlider('\u500D', 1.5, 6, 0.5, scale, (value) => {
+    addSlider('倍', 1.5, 6, 0.5, scale, (value) => {
       videoEntry.zoomScale = value;
       zoomIframe.style.transform = `scale(${value})`;
       persistVideos();

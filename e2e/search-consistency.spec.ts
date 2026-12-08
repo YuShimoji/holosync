@@ -284,9 +284,9 @@ test('legacy history is sanitized and YouTube URLs are not stored as searches', 
   await page.locator('#urlAddInput').fill('https://www.youtube.com/playlist?list=PL1234567890');
   await page.waitForTimeout(800);
   await page.locator('#urlAddInput').fill('https://www.youtube.com/@example');
-  await expect(page.locator('#addError')).toContainText('チャンネルURL');
+  await expect(page.locator('#addError')).toContainText('チャンネルの URL');
   await page.locator('#urlAddInput').fill('https://www.youtube.com/shorts/CCCCCCCCCCC');
-  await expect(page.locator('#addError')).toContainText('URLは認識できません');
+  await expect(page.locator('#addError')).toContainText('URL は認識できません');
   expect(searchQueries.some((query) => query?.startsWith('https://www.youtube.com/'))).toBe(false);
   await expect
     .poll(() =>

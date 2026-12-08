@@ -356,7 +356,9 @@ export function initFeed({ createTile, hasVideo, queueVideo }) {
           Number(value) > 5
       )
     ) {
-      el('profileWeights').setCustomValidity('チャンネルID=0〜5の数値を1行ずつ入力してください。');
+      el('profileWeights').setCustomValidity(
+        '1 行に「チャンネル ID=重み（0〜5）」の形で入力してください。'
+      );
       el('profileWeights').reportValidity();
       return;
     }

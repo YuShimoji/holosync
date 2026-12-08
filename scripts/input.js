@@ -95,7 +95,7 @@ async function fetchOEmbed(videoId) {
   } catch {
     return {
       title: `ID: ${videoId}`,
-      author: '\u30e1\u30bf\u30c7\u30fc\u30bf\u53d6\u5f97\u4e0d\u53ef',
+      author: 'メタデータ取得不可',
       thumbUrl: `https://img.youtube.com/vi/${videoId}/default.jpg`,
     };
   }
@@ -105,7 +105,7 @@ async function fetchOEmbed(videoId) {
 
 async function searchYouTube(query) {
   if (!youtubeApiKey) {
-    throw new Error('API\u30ad\u30fc\u304c\u672a\u8a2d\u5b9a\u3067\u3059\u3002');
+    throw new Error('API キーが未設定です。');
   }
   const duration = sbDuration?.value || 'any';
   const order = sbOrder?.value || 'relevance';
@@ -122,7 +122,7 @@ async function searchYouTube(query) {
   const resp = await fetch(url);
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({}));
-    throw new Error(err.error?.message || `API\u30a8\u30e9\u30fc (${resp.status})`);
+    throw new Error(err.error?.message || `API エラー（${resp.status}）`);
   }
   const data = await resp.json();
   return (data.items || [])
@@ -283,7 +283,7 @@ async function parseAndPreview() {
     classifyInput(text);
   if (unsupportedUrls.length) {
     showNotice(
-      'このURLは認識できません。YouTube の動画・プレイリスト・チャンネルの URL を入力してください。'
+      'この URL は認識できません。YouTube の動画・再生リスト・チャンネルの URL を入力してください。'
     );
   }
 
@@ -301,25 +301,18 @@ async function parseAndPreview() {
   // Handle channel URLs
   for (const ch of channels) {
     if (youtubeApiKey) {
-      showNotice(
-        '\u30c1\u30e3\u30f3\u30cd\u30ebURL\u3092\u691c\u51fa\u3057\u307e\u3057\u305f\u3002',
-        {
-          action: {
-            label: '\u3053\u306e\u30c1\u30e3\u30f3\u30cd\u30eb\u3092\u76e3\u8996',
-            onClick: async () => {
-              await addChannel(ch.line);
-              clearNotice();
-              showToast(
-                '\u30c1\u30e3\u30f3\u30cd\u30eb\u76e3\u8996\u306b\u8ffd\u52a0\u3057\u307e\u3057\u305f\u3002'
-              );
-            },
+      showNotice('チャンネルの URL を検出しました。', {
+        action: {
+          label: 'このチャンネルを監視',
+          onClick: async () => {
+            await addChannel(ch.line);
+            clearNotice();
+            showToast('チャンネル監視に追加しました。');
           },
-        }
-      );
+        },
+      });
     } else {
-      showNotice(
-        '\u30c1\u30e3\u30f3\u30cd\u30ebURL\u306e\u76e3\u8996\u306b\u306f YouTube Data API \u30ad\u30fc\u304c\u5fc5\u8981\u3067\u3059\uff08\u8a2d\u5b9a\u30bf\u30d6\uff09\u3002'
-      );
+      showNotice('チャンネルの監視には YouTube Data API キーが必要です（設定タブ）。');
     }
   }
 
@@ -372,9 +365,7 @@ async function parseAndPreview() {
       continue;
     }
     if (!youtubeApiKey) {
-      showNotice(
-        '\u30d7\u30ec\u30a4\u30ea\u30b9\u30c8\u306e\u5c55\u958b\u306b\u306f YouTube Data API \u30ad\u30fc\u304c\u5fc5\u8981\u3067\u3059\uff08\u8a2d\u5b9a\u30bf\u30d6\uff09\u3002'
-      );
+      showNotice('再生リストの展開には YouTube Data API キーが必要です（設定タブ）。');
       continue;
     }
     pendingPlaylists.add(plId);
@@ -399,10 +390,7 @@ async function parseAndPreview() {
       });
       await Promise.allSettled(fetches);
     } catch (err) {
-      showNotice(
-        `\u30d7\u30ec\u30a4\u30ea\u30b9\u30c8\u3092\u5c55\u958b\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f: ${err.message}`,
-        { kind: 'error' }
-      );
+      showNotice(`再生リストを展開できませんでした: ${err.message}`, { kind: 'error' });
     } finally {
       pendingPlaylists.delete(plId);
     }
@@ -480,7 +468,7 @@ async function parseAndPreview() {
       }
     } else {
       showNotice(
-        '\u30ad\u30fc\u30ef\u30fc\u30c9\u691c\u7d22\u306b\u306f YouTube Data API \u30ad\u30fc\u304c\u5fc5\u8981\u3067\u3059\uff08\u8a2d\u5b9a\u30bf\u30d6\uff09\u3002URL \u306e\u8cbc\u308a\u4ed8\u3051\u306f\u30ad\u30fc\u306a\u3057\u3067\u4f7f\u3048\u307e\u3059\u3002'
+        'キーワード検索には YouTube Data API キーが必要です（設定タブ）。URL の貼り付けはキーなしで使えます。'
       );
     }
   } else if (!isSearchMode) {
@@ -511,10 +499,7 @@ function renderPreviewList() {
     const spinner = document.createElement('span');
     spinner.className = 'spinner';
     spinner.setAttribute('aria-hidden', 'true');
-    loadingEl.append(
-      spinner,
-      `\u30d7\u30ec\u30a4\u30ea\u30b9\u30c8 ${plId.slice(0, 12)}\u2026 \u3092\u5c55\u958b\u4e2d`
-    );
+    loadingEl.append(spinner, `再生リスト ${plId.slice(0, 12)}\u2026 を展開中`);
     urlPreviewList.appendChild(loadingEl);
   }
 
@@ -579,7 +564,7 @@ function renderPreviewList() {
     if (entry.isDuplicate) {
       const badge = document.createElement('span');
       badge.className = 'url-preview-duplicate';
-      badge.textContent = '\u8ffd\u52a0\u6e08\u307f';
+      badge.textContent = '追加済み';
       card.appendChild(badge);
       card.classList.add('is-duplicate');
     }
@@ -607,10 +592,9 @@ function getSelectedEntries() {
 function updateAddBar() {
   const checkedCount = getSelectedEntries().length;
   urlAddBar.hidden = previewMap.size === 0;
-  urlAddCount.textContent = `${checkedCount} \u4ef6\u9078\u629e\u4e2d`;
+  urlAddCount.textContent = `${checkedCount} 件選択中`;
   urlAddSubmit.disabled = checkedCount === 0;
-  urlAddSubmit.textContent =
-    checkedCount > 1 ? `${checkedCount} \u672c\u3092\u8ffd\u52a0` : '\u8ffd\u52a0';
+  urlAddSubmit.textContent = checkedCount > 1 ? `${checkedCount} 本を追加` : '追加';
   if (urlAddQueue) {
     // A queue needs at least two videos to step through.
     urlAddQueue.disabled = checkedCount < 2;
@@ -646,9 +630,7 @@ function submitSelected() {
   resetComposer();
   if (selected.length > 0) {
     onVideosChanged();
-    showToast(
-      `${selected.length} \u672c\u306e\u52d5\u753b\u3092\u8ffd\u52a0\u3057\u307e\u3057\u305f\u3002`
-    );
+    showToast(`${selected.length} 本の動画を追加しました。`);
   }
 }
 
@@ -661,9 +643,7 @@ function submitSelectedAsQueue() {
   createTile(ids[0], { queue: ids, queueIndex: 0 });
   resetComposer();
   onVideosChanged();
-  showToast(
-    `${ids.length} \u672c\u3092\u30ad\u30e5\u30fc\u3068\u3057\u3066 1 \u3064\u306e\u30bf\u30a4\u30eb\u306b\u8ffd\u52a0\u3057\u307e\u3057\u305f\u3002`
-  );
+  showToast(`${ids.length} 本をキューとして 1 つのタイルに追加しました。`);
 }
 
 // ── Drag & Drop / Clipboard ────────────────────────────────
@@ -846,8 +826,8 @@ export function initInput() {
     }
     showToast(
       addedCount > 0
-        ? `\u30c7\u30e2\u52d5\u753b\u3092 ${addedCount} \u672c\u8ffd\u52a0\u3057\u307e\u3057\u305f\u3002`
-        : '\u30c7\u30e2\u52d5\u753b\u306f\u3059\u3067\u306b\u8ffd\u52a0\u3055\u308c\u3066\u3044\u307e\u3059\u3002'
+        ? `デモ動画を ${addedCount} 本追加しました。`
+        : 'デモ動画はすでに追加されています。'
     );
   });
 
@@ -899,8 +879,6 @@ export function initInput() {
 
 function reportQuickAdd(added) {
   showToast(
-    added > 0
-      ? `${added} \u672c\u306e\u52d5\u753b\u3092\u8ffd\u52a0\u3057\u307e\u3057\u305f\u3002`
-      : '\u8ffd\u52a0\u3067\u304d\u308b\u65b0\u3057\u3044\u52d5\u753b\u306f\u3042\u308a\u307e\u305b\u3093\u3067\u3057\u305f\u3002'
+    added > 0 ? `${added} 本の動画を追加しました。` : '追加できる新しい動画はありませんでした。'
   );
 }

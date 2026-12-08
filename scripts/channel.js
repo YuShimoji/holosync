@@ -161,7 +161,9 @@ export async function addChannel(input) {
   }
   const parsed = parseChannelInput(input);
   if (!parsed) {
-    showChannelError('対応していないURLです。/channel/UCxxx または /@handle を入力してください。');
+    showChannelError(
+      '対応していない URL です。/channel/UCxxx または /@handle を入力してください。'
+    );
     return;
   }
 

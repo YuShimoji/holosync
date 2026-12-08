@@ -406,7 +406,7 @@ function renderDescriptionWithTimestamps(desc, videoId) {
     if (seconds < 0) {
       return match;
     }
-    return `<span class="ts-link" data-seconds="${seconds}" data-video-id="${videoId}" title="${match}\u306b\u30b8\u30e3\u30f3\u30d7">${match}</span>`;
+    return `<span class="ts-link" data-seconds="${seconds}" data-video-id="${videoId}" title="${match} にジャンプ">${match}</span>`;
   });
   container.innerHTML = html;
 
@@ -575,12 +575,12 @@ function ensureQueueControls(videoEntry) {
   const queueBar = document.createElement('div');
   queueBar.className = 'tile-queue-bar';
   queueBar.setAttribute('role', 'group');
-  queueBar.setAttribute('aria-label', '\u30AD\u30E5\u30FC');
+  queueBar.setAttribute('aria-label', 'キュー');
 
   const qPrevBtn = makeTileButton(
     'tile-action-btn queue-prev-btn',
     'skip-prev',
-    '\u30AD\u30E5\u30FC\u306E\u524D\u306E\u52D5\u753B'
+    'キューの前の動画'
   );
   qPrevBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -593,7 +593,7 @@ function ensureQueueControls(videoEntry) {
   const qNextBtn = makeTileButton(
     'tile-action-btn queue-next-btn',
     'skip-next',
-    '\u30AD\u30E5\u30FC\u306E\u6B21\u306E\u52D5\u753B'
+    'キューの次の動画'
   );
   qNextBtn.addEventListener('click', (e) => {
     e.stopPropagation();
