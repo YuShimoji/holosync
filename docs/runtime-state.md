@@ -9,7 +9,7 @@ Last reviewed: 2026-12-09 (JST, UI overhaul accepted: Operator Desk design + F-0
 
 - project: HoloSync; canonical repository: `https://github.com/YuShimoji/holosync.git`; default branch: `main`.
 - active delivery branch: `codex/workflow-handoff`, tracking the canonical GitHub remote named `github` on this workstation. Resolve remotes by URL on other machines. Local `origin` is the legacy GitLab mirror and is not the parity source.
-- verified delivery code: `3cdd3a7` (queue/header pointer repair); prior playback/search delivery is `148b541`. The code repair was pushed to the canonical tracking branch before this documentation closeout. Draft PR #23 remains the delivery PR; no main merge was performed.
+- verified delivery code: `b89447b` (UI overhaul, Playwright 47/47 rechecked 2026-12-09); prior repairs `3cdd3a7` (queue/header pointers) and `148b541` (playback/search). Draft PR #23 (open, head = delivery branch) remains the delivery PR; no main merge was performed.
 - active artifact: Web App (`index.html`, `scripts/`, `styles/`) and the rebuilt local Windows package.
 - active slice / phase: UI overhaul delivered (2026-12-05) and accepted (2026-12-09); next candidate is SP-024 Phase 3 (needs its own authorization). Earlier slice: specification and detailed development roadmap for Personalized Multi-Home Dashboard (SP-025) and Advanced Home Enhancements (SP-026) complete. SP-026 covers Multi-View Bundle Recommendation (automatic grouping for simultaneous multi-angle playback), No-API-Key Live State Resolution (thumbnail HEAD & OEmbed probing with countdown timer), and Channel Onboarding (Google Takeout CSV / OPML import with automatic profile tagging).
 - Recordinator integration: Task `6e95c9d1-a5b9-57d2-8843-8cd525d78e6a` and Proposal `16db43ae-c73d-5cb0-adae-f1c7ba8c5a61` (content revision `01M6DQW5W7Z2RYMAFNR3MHKZ9H`) registered on canonical storage (`S:\マイドライブ\Recordinator-canonical\records`), accessible across Planner007 and Thank machines.
@@ -66,7 +66,7 @@ The user's continuation instruction was: 「上記分析から推奨対応で進
 
 ## Remaining Work and Boundaries
 
-- next work: review Recordinator proposal `16db43ae-c73d-5cb0-adae-f1c7ba8c5a61`; SP-024 Phase 3 remains a later slice. The earlier Phase 1 owner was Thank; the user requested continuation on Planner007.
+- next work: UI overhaul polish loop on Planner007 (2026-12-09: stale-doc fixes, screen-by-screen UI polish, copy consistency, package rebuild) within the accepted design; SP-024 Phase 3 remains a later slice. Recordinator proposal `16db43ae-c73d-5cb0-adae-f1c7ba8c5a61` review is still open.
 - SP-024 implementation slices:
   - Phase 1: feed foundation delivered on Planner007; Electron IPC `rss:fetch`, Atom parsing and the right-side feed tray. See SP-024 for remaining integration boundaries.
   - Phase 2: profile-specific local scoring, exclusions, feed grid and URL transfer implemented. See SP-024 for boundaries.
@@ -74,7 +74,7 @@ The user's continuation instruction was: 「上記分析から推奨対応で進
 - F-04 / visual direction decided 2026-12-05 (Operator Desk, unified composer; see SP-021). Cross-port persistence remains an open product choice.
 - E2E notes: storage writes are async (IndexedDB), so reload tests wait for the stored value; tests that reset state wait for `body:not(.app-booting)` so session restore cannot re-add tiles after the reset.
 - SP-007 channel search remains legacy-optional; SP-024 No-API-Key RSS feed replaces the mandatory API key requirement for regular usage.
-- dependency audit observed on 2026-11-02: 26 total (18 moderate, 8 high). No dependency upgrade was performed.
+- dependency audit observed on 2026-12-09: production deps 0; dev deps 20 (11 moderate, 8 high, 1 critical). No dependency upgrade was performed (upgrades need explicit approval).
 - holds: YouTube OAuth/account history sync. Frozen without explicit re-approval: telemetry, plugins, PWA, full i18n, advanced audio DSP.
 
 ## Resume and Evidence

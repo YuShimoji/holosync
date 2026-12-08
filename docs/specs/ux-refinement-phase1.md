@@ -123,7 +123,7 @@ HoloSyncの基本機能は安定しているが、YouTube視聴体験として�
 - ローカル成果物: `C:/Users/PLANNER007/.codex/outputs/holosync-20261102/f04-preview/` の `f04-preview.html`、`comparison-sheet.png`、`README.md`、`SHA256SUMS.txt`。この端末上の成果物であり、リポジトリに同梱された証拠ではない。
 - 右側検索トレイと全面追加モードを同じ1280×720、動画0件/4件/12件通常/12件hover/sidebar-toolbar表示の5状態で比較できる。動画・検索結果は明記したプレースホルダーで、実検索・再生・復帰の動作証拠ではない。
 - 現行sidebar維持を初期基準とし、検索中の一時収納は別の未採用オプションとして表示する。320pxのsidebarと約340pxのトレイを併用すると動画面は約620px幅になる。全面追加モードは結果面を広く使う一方、検索中の動画面を隠す想定である。
-- 担当とCoordinatorが比較画像を確認した。検索配置2案の比較を制作済みとし、Calm Utility / Operator Desk / Session Builderの見た目を実装・採用したとは扱わない。F-04の実装状態は未着手のまま。
+- 担当とCoordinatorが比較画像を確認した。検索配置2案の比較を制作済みとし、Calm Utility / Operator Desk / Session Builderの見た目を実装・採用したとは扱わない（2026-11-02時点の記録。その後2026-12-05にOperator Deskと統合追加欄でF-04を実装済み、上記F-04節を参照）。
 
 ### F-05: スクロールバーとウィンドウドラッグの衝突解消
 
