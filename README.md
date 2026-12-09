@@ -46,6 +46,8 @@ dist/HoloSync-win32-x64/HoloSync.exe
 
 ## Development
 
+- Canonical repository: GitHub `github` remote (`https://github.com/YuShimoji/holosync.git`), default branch `main`; legacy `origin` (`gitlab.com`) is not the parity source.
+- Active delivery branch: `codex/workflow-handoff` (Draft PR `#23`).
 - [AI operation rules](docs/AI_RULES.md)
 - [Current project state](docs/runtime-state.md) — the single, date-stamped source for the active slice, bottleneck, and next move
 - [Feature spec index](docs/spec-index.json)
