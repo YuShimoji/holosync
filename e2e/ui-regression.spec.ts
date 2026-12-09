@@ -389,6 +389,16 @@ test.describe('UI Regression', () => {
       el.dispatchEvent(new Event('change', { bubbles: true }));
     });
     await page.locator('#retryOnError').uncheck();
+    // 保存は IndexedDB への非同期書き込みなので、書き込み済みを確かめてからリロードする
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const { storageAdapter } = await import('/scripts/storage.js');
+          const saved = await storageAdapter.getItem('syncSettings');
+          return saved ? [saved.toleranceMs, saved.retryOnError] : null;
+        })
+      )
+      .toEqual([600, false]);
     await page.reload({ waitUntil: 'load' });
     await page.locator('#tabSettings').click();
     await expect(page.locator('#toleranceMs')).toHaveValue('600');
