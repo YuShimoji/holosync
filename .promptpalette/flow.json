@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "project": { "name": "holosync", "remote": "github.com/yushimoji/holosync" },
+  "prompts": [
+    { "id": "resume-runtime", "name": "正本確認と次候補", "body": "docs/AI_RULES.md・docs/runtime-state.md・docs/spec-index.json（必要な docs/specs/*.md）を読み、現在の到達点・Recordinator 案件・次に進める Work Packet 候補（Advance / Redirect / Create、最大 2 件）を整理してください。", "owner": "agent" },
+    { "id": "design-checkpoint", "name": "高分散UI設計比較", "body": "UI・IA・UX の高分散な変更について、2〜4 つの実質的に異なる方向案と推奨・最小プレビューを提示し、1 回の方向選択で Mode: implement へ進めるチェックポイントを作ってください。", "owner": "agent" },
+    { "id": "implement-packet", "name": "Work Packet実装", "body": "Mode: implement の範囲内で実装を進め、変更に合わせて docs/specs/・docs/spec-index.json・docs/runtime-state.md を同期してください。依存関係追加や未承認メジャー更新は止め、2 回連続で回避策に詰まったら active outcome へ戻ってください。", "owner": "agent" },
+    { "id": "run-verify", "name": "Lint・整形・E2E検証", "body": "変更範囲に応じて npm run lint・npm run format:check（文書のみは format:check:state）・npm test（Playwright E2E）を実行し、API キー未設定時の実 YouTube 検索など未確認境界を分けて報告してください。", "owner": "agent" },
+    { "id": "build-windows-app", "name": "Winアプリ再Build", "body": "ユーザー可視機能・UX 変更の完了区切りとして npm run build:offline-check と npm run build:checked を実行し、dist/HoloSync-win32-x64/HoloSync.exe の実起動確認結果を報告してください。", "owner": "agent" },
+    { "id": "push-github-remote", "name": "githubリモートへ反映", "body": "検証と docs/runtime-state.md 同期を終えたら、正本リモート github（https://github.com/YuShimoji/holosync.git）の codex/workflow-handoff ブランチへ ff-only 同期・push してください。古い GitLab の origin へは push や設定変更をしないでください。", "owner": "agent" }
+  ],
+  "loops": [
+    {
+      "id": "dev",
+      "name": "開発・配布",
+      "entry": "resume",
+      "steps": [
+        { "id": "resume", "name": "開始・確認", "prompts": ["resume-runtime", "global:atomic-20261203-audit-status"],
+          "next": [
+            { "to": "design", "when": "UI方向比較要" },
+            { "to": "implement", "when": "方針確定済" }
+          ] },
+        { "id": "design", "name": "設計チェック", "prompts": ["design-checkpoint"],
+          "next": [{ "to": "implement", "when": "方向選択済" }] },
+        { "id": "implement", "name": "実装・同期", "prompts": ["implement-packet", "global:atomic-20261203-recommended-slice"],
+          "next": [{ "to": "verify", "when": "実装完了" }] },
+        { "id": "verify", "name": "検証・Build", "prompts": ["run-verify", "build-windows-app"],
+          "next": [
+            { "to": "ship", "when": "検証・Build合格" },
+            { "to": "implement", "when": "修正あり", "prompts": ["implement-packet"] }
+          ] },
+        { "id": "ship", "name": "github反映", "prompts": ["push-github-remote", "global:atomic-20261203-record-canonical"],
+          "next": [{ "to": "resume", "when": "次工程へ" }] }
+      ]
+    }
+  ]
+}
