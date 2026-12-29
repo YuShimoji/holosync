@@ -4,7 +4,7 @@
  */
 import { storageAdapter } from './storage.js';
 import { videos, state, youtubeApiKey, setYoutubeApiKey } from './state.js';
-import { clearAllTiles, persistVideos } from './player.js';
+import { clearAllTiles, snapshotTiles, persistVideos } from './player.js';
 import { showToast } from './ui.js';
 import { icon, setLabel } from './icons.js';
 
@@ -181,18 +181,27 @@ async function loadPreset(name) {
       return;
     }
 
-    const entries = presetEntries(preset);
-    state.isRestoring = true;
-    try {
-      clearAllTiles();
-      for (const entry of entries) {
-        _createTile(entry.id, entry);
+    const replaceTiles = (items) => {
+      state.isRestoring = true;
+      try {
+        clearAllTiles();
+        for (const { id, options } of items) {
+          _createTile(id, options);
+        }
+      } finally {
+        state.isRestoring = false;
+        persistVideos();
       }
-    } finally {
-      state.isRestoring = false;
-      persistVideos();
-    }
-    showToast(`プリセット「${preset.name}」を読み込みました（${entries.length} 本）。`);
+    };
+    const entries = presetEntries(preset);
+    const previous = snapshotTiles(videos);
+    replaceTiles(entries.map((entry) => ({ id: entry.id, options: entry })));
+    showToast(
+      `プリセット「${preset.name}」を読み込みました（${entries.length} 本）。`,
+      previous.length
+        ? { duration: 8000, actionLabel: '元に戻す', onAction: () => replaceTiles(previous) }
+        : {}
+    );
   } catch (error) {
     console.error('Load preset failed:', error);
     showToast('プリセットを読み込めませんでした。', { kind: 'error' });

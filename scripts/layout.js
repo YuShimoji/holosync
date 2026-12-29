@@ -17,12 +17,32 @@ const DENSE_TILE_ASPECT_RATIO = 1 / ASPECT_RATIO;
 
 // ── Tile Order ─────────────────────────────────────────────
 
+/** Move a tile inside the grid without reloading its iframe where supported. */
+function moveTileBefore(tile, reference) {
+  if (typeof gridEl.moveBefore === 'function') {
+    gridEl.moveBefore(tile, reference);
+  } else {
+    gridEl.insertBefore(tile, reference);
+  }
+}
+
+/**
+ * Match the DOM order to the tile list. Re-inserting an iframe reloads the
+ * video, so tiles that are already in place must not be touched.
+ */
 function syncTileOrderDom() {
-  videos.forEach((video) => {
-    if (video.tile && video.tile.parentElement === gridEl) {
-      gridEl.appendChild(video.tile);
+  const tiles = videos.map((video) => video.tile).filter((tile) => tile?.parentElement === gridEl);
+  let next = null;
+  for (const tile of tiles.reverse()) {
+    let following = tile.nextElementSibling;
+    while (following && !following.classList.contains('tile')) {
+      following = following.nextElementSibling;
     }
-  });
+    if (following !== next) {
+      moveTileBefore(tile, next);
+    }
+    next = tile;
+  }
   refreshTileStackOrder();
   scheduleDenseMosaicLayout();
 }
@@ -614,6 +634,15 @@ function setSyncGroup(entry, groupId) {
   }
   entry.syncGroupId = groupId;
   applySyncGroupUI(entry.tile, groupId);
+  persistVideos();
+}
+
+/** Put every tile in one sync group, or make them all independent with null. */
+export function setSyncGroupForAll(groupId) {
+  for (const video of videos) {
+    video.syncGroupId = groupId;
+    applySyncGroupUI(video.tile, groupId);
+  }
   persistVideos();
 }
 

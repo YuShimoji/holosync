@@ -578,6 +578,106 @@ body.sidebar-collapsed.toolbar-collapsed .grid.layout-dense.dense-mosaic-ready {
   cursor: default;
 }
 
+/* Queue list inside the information panel */
+.tile-queue {
+  margin-bottom: 10px;
+}
+.tile-queue-title {
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--overlay-text-2);
+}
+.tile-queue-list {
+  max-height: 132px;
+  margin: 0 -6px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.tile-queue-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: var(--radius-sm);
+}
+.tile-queue-row:hover {
+  background: var(--overlay-hover);
+}
+.tile-queue-jump {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  color: var(--overlay-text);
+  font-size: 12px;
+  text-align: left;
+}
+.tile-queue-pos {
+  min-width: 16px;
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: right;
+  color: var(--overlay-text-2);
+}
+.tile-queue-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tile-queue-jump[aria-current='true'],
+.tile-queue-jump[aria-current='true'] .tile-queue-pos {
+  color: var(--on-video-accent);
+  font-weight: 600;
+}
+.tile-queue-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: var(--radius-sm);
+  color: var(--overlay-text-2);
+}
+.tile-queue-btn:hover:not(:disabled) {
+  background: var(--overlay-hover);
+  color: var(--overlay-text);
+}
+.tile-queue-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Playback error: sits below the tile chrome, so the tile can still be managed. */
+.tile-error {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 36px 16px;
+  background: var(--overlay-bg-strong);
+  color: var(--overlay-text);
+  font-size: 12px;
+  line-height: 1.55;
+  text-align: center;
+}
+.tile-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
 /* Information panel: opens above the control bar. */
 .tile-info {
   position: absolute;
@@ -596,9 +696,15 @@ body.sidebar-collapsed.toolbar-collapsed .grid.layout-dense.dense-mosaic-ready {
     padding 0.22s var(--ease);
 }
 .tile-info.open {
-  max-height: min(320px, 86%);
-  padding: 12px 12px 52px;
+  bottom: 40px;
+  max-height: min(320px, calc(100% - 40px));
+  padding: 12px;
   overflow-y: auto;
+}
+/* The panel ends where the playback row starts, so nothing scrolls behind it. */
+.tile:has(.tile-info.open) .tile-control-bar {
+  padding-top: 0;
+  background: var(--overlay-bg-strong);
 }
 .tile-info-body {
   font-size: 12px;

@@ -12,6 +12,12 @@
   letter-spacing: 0.06em;
   color: var(--text-3);
 }
+.panel-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--control-h-sm);
+}
 .panel-empty {
   padding: 10px 0;
   font-size: var(--text-sm);
@@ -37,6 +43,11 @@
   transition:
     background var(--dur) var(--ease),
     color var(--dur) var(--ease);
+}
+.list-row-btn.top-channel-search {
+  width: auto;
+  padding: 0 6px;
+  white-space: nowrap;
 }
 .list-row-btn:hover:not(:disabled) {
   background: var(--surface-3);

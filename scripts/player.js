@@ -136,7 +136,7 @@ function _loadTileIframe(videoEntry) {
   iframe.src = buildEmbedUrl(id, {
     mute: 0,
     autoplay: videoEntry.autoPlay ? 1 : undefined,
-    start: videoEntry.autoPlay ? videoEntry.pendingSeekTime : undefined,
+    start: videoEntry.autoPlay ? videoEntry.pendingSeekTime : videoEntry.startSeconds,
   });
   initializeSyncForIframe(iframe);
 
@@ -165,69 +165,30 @@ function _loadTileIframe(videoEntry) {
   );
 }
 
+/** Load the current video again with the present embed settings, keeping its position. */
+export function reloadTileIframe(videoEntry) {
+  const win = videoEntry.iframe?.contentWindow;
+  const record = win ? playerStates.get(win) : null;
+  videoEntry.iframe.src = buildEmbedUrl(videoEntry.id, {
+    mute: 0,
+    start: Number.isFinite(record?.time) ? record.time : undefined,
+    autoplay: record?.state === 1 ? 1 : 0,
+  });
+  // The new document knows nothing of the old one: redo the handshake, volume and speed.
+  initializeSyncForIframe(videoEntry.iframe);
+  videoEntry.iframe.addEventListener(
+    'load',
+    () => {
+      videoEntry.playerReady = false;
+      _deps.onTileIframeLoaded?.(videoEntry);
+    },
+    { once: true }
+  );
+}
+
 // ── URL / Embed ────────────────────────────────────────────
 
-export function parseYouTubeId(input) {
-  if (!input) {
-    return null;
-  }
-  try {
-    // Accept raw ID
-    if (/^[a-zA-Z0-9_-]{11}$/.test(input)) {
-      return input;
-    }
-
-    const url = new URL(input);
-    // youtu.be/<id>
-    if (url.hostname === 'youtu.be') {
-      const id = url.pathname.replace('/', '');
-      if (/^[a-zA-Z0-9_-]{11}$/.test(id)) {
-        return id;
-      }
-    }
-    // www.youtube.com/watch?v=<id>
-    if (url.hostname.endsWith('youtube.com')) {
-      const v = url.searchParams.get('v');
-      if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) {
-        return v;
-      }
-      const parts = url.pathname.split('/').filter(Boolean);
-      const liveIdx = parts.indexOf('live');
-      if (liveIdx !== -1 && parts[liveIdx + 1] && /^[a-zA-Z0-9_-]{11}$/.test(parts[liveIdx + 1])) {
-        return parts[liveIdx + 1];
-      }
-      const embedIdx = parts.indexOf('embed');
-      if (
-        embedIdx !== -1 &&
-        parts[embedIdx + 1] &&
-        /^[a-zA-Z0-9_-]{11}$/.test(parts[embedIdx + 1])
-      ) {
-        return parts[embedIdx + 1];
-      }
-    }
-    return null;
-  } catch (_) {
-    return null;
-  }
-}
-
-export function parsePlaylistId(input) {
-  if (!input) {
-    return null;
-  }
-  try {
-    const url = new URL(input);
-    if (url.hostname.endsWith('youtube.com') || url.hostname === 'youtu.be') {
-      const list = url.searchParams.get('list');
-      if (list && /^[A-Za-z0-9_-]{10,}$/.test(list)) {
-        return list;
-      }
-    }
-    return null;
-  } catch (_) {
-    return null;
-  }
-}
+export { parseYouTubeId, parsePlaylistId } from './youtube-url.js';
 
 export function buildEmbedUrl(videoId, options = {}) {
   const params = new URLSearchParams();
@@ -438,14 +399,14 @@ async function fetchVideoDescription(videoId, bodyEl) {
   bodyEl.querySelector('.info-description')?.remove();
   bodyEl.querySelector('.info-description-hint')?.remove();
   if (!youtubeApiKey) {
-    appendDescriptionHint(bodyEl, '概要の表示には YouTube Data API Key が必要です。');
+    appendDescriptionHint(bodyEl, '概要の表示には YouTube Data API キーが必要です。');
     return false;
   }
   try {
     const url = `https://www.googleapis.com/youtube/v3/videos?part=snippet&id=${videoId}&key=${youtubeApiKey}`;
     const resp = await fetch(url);
     if (!resp.ok) {
-      appendDescriptionHint(bodyEl, '概要の取得に失敗しました。API Key を確認してください。');
+      appendDescriptionHint(bodyEl, '概要の取得に失敗しました。API キーを確認してください。');
       return false;
     }
     const data = await resp.json();
@@ -498,7 +459,7 @@ async function fetchVideoMeta(videoId, titleEl, bodyEl) {
     if (youtubeApiKey) {
       await fetchVideoDescription(videoId, bodyEl);
     } else {
-      appendDescriptionHint(bodyEl, '概要の表示には YouTube Data API Key が必要です。');
+      appendDescriptionHint(bodyEl, '概要の表示には YouTube Data API キーが必要です。');
     }
   } catch (err) {
     console.warn('fetchVideoMeta failed:', err);
@@ -528,6 +489,7 @@ function loadQueueItem(videoEntry) {
   if (zoomWasOpen) {
     _deps.destroyZoomPanel?.(videoEntry);
   }
+  setTileError(videoEntry, null);
   videoEntry.id = newVideoId;
   videoEntry.tile.dataset.videoId = newVideoId;
   videoEntry.iframe.title = `YouTube video ${newVideoId}`;
@@ -562,6 +524,202 @@ function updateQueueUI(videoEntry) {
   if (nextBtn) {
     nextBtn.disabled = videoEntry.queueIndex >= videoEntry.queue.length - 1;
   }
+  renderQueueList(videoEntry);
+}
+
+// Titles of queued videos, shared by all tiles.
+const _queueTitles = new Map();
+
+async function loadQueueTitle(videoId, titleEl) {
+  if (!_queueTitles.has(videoId)) {
+    const url = `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`;
+    _queueTitles.set(
+      videoId,
+      fetch(url)
+        .then((resp) => (resp.ok ? resp.json() : null))
+        .then((data) => data?.title || '')
+        .catch(() => '')
+    );
+  }
+  const title = await _queueTitles.get(videoId);
+  if (title) {
+    titleEl.textContent = title;
+    titleEl.title = title;
+  } else {
+    // Allow another attempt the next time the list is drawn.
+    _queueTitles.delete(videoId);
+  }
+}
+
+/** Draw the queue inside the information panel. Titles load only while it is open. */
+function renderQueueList(videoEntry) {
+  const panel = videoEntry.tile.querySelector('.tile-info');
+  if (!panel) {
+    return;
+  }
+  const previous = panel.querySelector('.tile-queue');
+  const scrollTop = previous?.querySelector('.tile-queue-list')?.scrollTop || 0;
+  previous?.remove();
+  if (!videoEntry.queue || videoEntry.queue.length < 2 || !panel.classList.contains('open')) {
+    return;
+  }
+  const section = document.createElement('section');
+  section.className = 'tile-queue';
+  section.setAttribute('aria-label', 'キュー');
+  const heading = document.createElement('h3');
+  heading.className = 'tile-queue-title';
+  heading.textContent = `キュー（${videoEntry.queue.length} 本）`;
+  const list = document.createElement('ol');
+  list.className = 'tile-queue-list';
+
+  videoEntry.queue.forEach((videoId, index) => {
+    const isCurrent = index === videoEntry.queueIndex;
+    const row = document.createElement('li');
+    row.className = 'tile-queue-row';
+    const jump = document.createElement('button');
+    jump.type = 'button';
+    jump.className = 'tile-queue-jump';
+    if (isCurrent) {
+      jump.setAttribute('aria-current', 'true');
+    }
+    const position = document.createElement('span');
+    position.className = 'tile-queue-pos';
+    position.textContent = String(index + 1);
+    const title = document.createElement('span');
+    title.className = 'tile-queue-name';
+    title.textContent = videoId;
+    jump.append(position, title);
+    jump.addEventListener('click', () => {
+      if (index !== videoEntry.queueIndex) {
+        videoEntry.queueIndex = index;
+        loadQueueItem(videoEntry);
+        focusQueueRow(videoEntry, index);
+      }
+    });
+    const up = makeTileButton('tile-queue-btn', 'chevron-up', '1 つ前へ');
+    up.disabled = index === 0;
+    up.addEventListener('click', () => moveQueueItem(videoEntry, index, index - 1));
+    const down = makeTileButton('tile-queue-btn', 'chevron-down', '1 つ後へ');
+    down.disabled = index === videoEntry.queue.length - 1;
+    down.addEventListener('click', () => moveQueueItem(videoEntry, index, index + 1));
+    const remove = makeTileButton('tile-queue-btn', 'x', 'キューから外す');
+    remove.addEventListener('click', () => removeQueueItem(videoEntry, index));
+    row.append(jump, up, down, remove);
+    list.appendChild(row);
+    void loadQueueTitle(videoId, title);
+  });
+
+  section.append(heading, list);
+  panel.insertBefore(section, panel.firstChild);
+  list.scrollTop = scrollTop;
+}
+
+/** The list is redrawn after each change, so put the focus back on the affected row. */
+function focusQueueRow(videoEntry, index) {
+  const rows = videoEntry.tile.querySelectorAll('.tile-queue-jump');
+  (rows[Math.min(index, rows.length - 1)] || videoEntry.infoHeaderEl)?.focus({
+    focusVisible: false,
+  });
+}
+
+function moveQueueItem(videoEntry, from, to) {
+  if (to < 0 || to >= videoEntry.queue.length) {
+    return;
+  }
+  const current = videoEntry.queueIndex;
+  const [moved] = videoEntry.queue.splice(from, 1);
+  videoEntry.queue.splice(to, 0, moved);
+  // Keep pointing at the video that is playing (neighbours swap places).
+  if (current === from) {
+    videoEntry.queueIndex = to;
+  } else if (current === to) {
+    videoEntry.queueIndex = from;
+  }
+  updateQueueUI(videoEntry);
+  focusQueueRow(videoEntry, to);
+  persistVideos();
+}
+
+function removeQueueItem(videoEntry, index) {
+  const wasCurrent = index === videoEntry.queueIndex;
+  videoEntry.queue.splice(index, 1);
+  if (index < videoEntry.queueIndex) {
+    videoEntry.queueIndex--;
+  }
+  videoEntry.queueIndex = Math.min(videoEntry.queueIndex, videoEntry.queue.length - 1);
+  if (wasCurrent) {
+    loadQueueItem(videoEntry);
+  }
+  updateQueueUI(videoEntry);
+  if (videoEntry.queue.length < 2) {
+    // One video left: this is an ordinary tile again.
+    videoEntry.queue = null;
+    videoEntry.queueIndex = 0;
+    videoEntry.tile.querySelector('.tile-queue-bar')?.remove();
+  }
+  focusQueueRow(videoEntry, index);
+  persistVideos();
+}
+
+// ── Playback errors ───────────────────────────────────────
+
+const PLAYER_ERROR_TEXT = {
+  2: '動画 ID が正しくありません。',
+  5: 'プレーヤーでエラーが発生しました。',
+  100: '動画が見つかりません。削除されたか、非公開になっています。',
+  101: 'この動画は、YouTube の外での再生が許可されていません。',
+  150: 'この動画は、YouTube の外での再生が許可されていません。',
+};
+
+function openOnYouTube(videoId) {
+  const url = `https://www.youtube.com/watch?v=${videoId}`;
+  if (window.electronShell?.openExternal) {
+    window.electronShell.openExternal(url);
+  } else {
+    window.open(
+      url,
+      `holosync-${videoId}`,
+      'width=960,height=720,menubar=no,toolbar=no,location=no'
+    );
+  }
+}
+
+/**
+ * Show why a tile cannot play and what can be done, or clear the message.
+ * @param {object} videoEntry
+ * @param {number|string|null} errorCode
+ */
+export function setTileError(videoEntry, errorCode) {
+  const record = playerStates.get(videoEntry.iframe?.contentWindow);
+  if (record && errorCode === null) {
+    record.errorCode = null;
+  }
+  videoEntry.tile.querySelector('.tile-error')?.remove();
+  videoEntry.tile.classList.toggle('has-error', errorCode !== null);
+  if (errorCode === null) {
+    return;
+  }
+  const box = document.createElement('div');
+  box.className = 'tile-error';
+  box.setAttribute('role', 'alert');
+  const text = document.createElement('p');
+  text.textContent =
+    PLAYER_ERROR_TEXT[errorCode] || `動画を再生できませんでした（エラー ${errorCode}）。`;
+  const actions = document.createElement('div');
+  actions.className = 'tile-error-actions';
+  const open = document.createElement('button');
+  open.type = 'button';
+  open.className = 'tile-info-action-btn';
+  open.append(icon('external', 'icon-sm'), 'YouTube で開く');
+  open.addEventListener('click', () => openOnYouTube(videoEntry.id));
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'tile-info-action-btn';
+  remove.append(icon('x', 'icon-sm'), 'タイルを削除');
+  remove.addEventListener('click', () => requestRemoveTiles([videoEntry]));
+  actions.append(open, remove);
+  box.append(text, actions);
+  videoEntry.tile.appendChild(box);
 }
 
 function ensureQueueControls(videoEntry) {
@@ -641,8 +799,8 @@ function queuePrev(videoEntry) {
 
 // ── Persistence ────────────────────────────────────────────
 
-export function persistVideos() {
-  const data = videos.map((v) => ({
+function serializeVideo(v) {
+  return {
     id: v.id,
     tileId: v.tileId,
     syncGroupId: v.syncGroupId,
@@ -661,7 +819,11 @@ export function persistVideos() {
     zoomRadius: v.zoomRadius ?? null,
     queue: v.queue || null,
     queueIndex: v.queue ? v.queueIndex : undefined,
-  }));
+  };
+}
+
+export function persistVideos() {
+  const data = videos.map(serializeVideo);
   storageAdapter.setItem('videos', data);
   // Save as lastSession for restore (only when non-empty)
   if (data.length > 0) {
@@ -776,7 +938,7 @@ export function createTile(videoId, options = {}) {
   const removeBtn = makeTileButton('tile-action-btn tile-remove', 'x', 'この動画を削除');
   removeBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    removeVideo(videoEntry.id, tile);
+    requestRemoveTiles([videoEntry]);
   });
 
   actions.append(focusBtn, audioBtn, zoomBtn, removeBtn);
@@ -824,20 +986,10 @@ export function createTile(videoId, options = {}) {
   const popoutLink = document.createElement('button');
   popoutLink.type = 'button';
   popoutLink.className = 'tile-info-action-btn';
-  popoutLink.append(icon('external', 'icon-sm'), 'YouTubeで開く');
+  popoutLink.append(icon('external', 'icon-sm'), 'YouTube で開く');
   popoutLink.addEventListener('click', (event) => {
     event.stopPropagation();
-    const currentId = videoEntry.id;
-    const embedUrl = `https://www.youtube.com/watch?v=${currentId}`;
-    if (window.electronShell?.openExternal) {
-      window.electronShell.openExternal(embedUrl);
-    } else {
-      window.open(
-        embedUrl,
-        `holosync-${currentId}`,
-        'width=960,height=720,menubar=no,toolbar=no,location=no'
-      );
-    }
+    openOnYouTube(videoEntry.id);
   });
   infoActions.append(popoutLink, searchChannelBtn);
   infoPanel.appendChild(infoActions);
@@ -848,6 +1000,7 @@ export function createTile(videoId, options = {}) {
     infoHeader.classList.toggle('info-open', isOpen);
     infoHeader.setAttribute('aria-expanded', String(isOpen));
     infoHeader.title = isOpen ? '動画の情報を閉じる' : '動画の情報を表示';
+    renderQueueList(videoEntry);
   });
 
   // Offset control (Phase 3-3)
@@ -921,12 +1074,15 @@ export function createTile(videoId, options = {}) {
     zoomShape: options.zoomShape ?? null,
     zoomRadius: options.zoomRadius ?? null,
     pendingSeekTime: options.currentTime ?? null,
+    // Cues the player at a position; unlike a seek it does not start playback.
+    startSeconds: options.startSeconds ?? undefined,
+    playerReady: false,
     autoPlay: options.autoPlay === true,
     iframeLoaded: false,
     queue: options.queue || null,
     queueIndex: options.queueIndex ?? 0,
   };
-  videos.push(videoEntry);
+  videos.splice(options.index ?? videos.length, 0, videoEntry);
   recordProbeEvent('tile-added', {
     tileId: videoId,
     tileCount: videos.length,
@@ -972,6 +1128,21 @@ export function createTile(videoId, options = {}) {
   if (!state.isRestoring) {
     persistVideos();
   }
+  notifyTilesChanged();
+  return videoEntry;
+}
+
+let _tilesChangedQueued = false;
+/** Tell lists that mark videos as "added" to look again (once per batch). */
+function notifyTilesChanged() {
+  if (_tilesChangedQueued) {
+    return;
+  }
+  _tilesChangedQueued = true;
+  queueMicrotask(() => {
+    _tilesChangedQueued = false;
+    document.dispatchEvent(new CustomEvent('holosync:tiles-changed'));
+  });
 }
 
 function removeVideo(videoId, tile, persist = true) {
@@ -1017,9 +1188,54 @@ function removeVideo(videoId, tile, persist = true) {
     tileCount: videos.length,
   });
   _deps.refreshTileStackOrder();
+  notifyTilesChanged();
   if (persist) {
     persistVideos();
   }
+}
+
+/**
+ * Capture what is needed to bring tiles back: order, queue, position and playback time.
+ * @param {object[]} entries
+ */
+export function snapshotTiles(entries) {
+  return entries
+    .map((entry) => ({ entry, index: videos.indexOf(entry) }))
+    .filter(({ index }) => index !== -1)
+    .sort((a, b) => a.index - b.index)
+    .map(({ entry, index }) => {
+      const record = playerStates.get(entry.iframe?.contentWindow);
+      const playing = record?.state === 1;
+      const time = Number.isFinite(record?.time) ? record.time : undefined;
+      return {
+        id: entry.id,
+        title: entry.meta?.title || entry.id,
+        wasAudioMaster: state.audioFocusTileId === entry.tileId,
+        options: {
+          ...serializeVideo(entry),
+          index,
+          autoPlay: playing,
+          currentTime: playing ? time : null,
+          startSeconds: playing ? undefined : time,
+        },
+      };
+    });
+}
+
+/**
+ * Remove tiles on the user's request and hand over what is needed to undo it.
+ * @param {object[]} entries
+ */
+export function requestRemoveTiles(entries) {
+  const removed = snapshotTiles(entries);
+  if (!removed.length) {
+    return;
+  }
+  for (const entry of entries) {
+    removeVideo(entry.id, entry.tile, false);
+  }
+  persistVideos();
+  _deps.onTilesRemoved?.(removed);
 }
 
 export function clearAllTiles() {

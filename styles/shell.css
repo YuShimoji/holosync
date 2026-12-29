@@ -364,7 +364,13 @@ body.quick-fit-mode #quickFitBtn {
   min-height: 34px;
   padding: 2px 10px;
   font-size: var(--text-md);
+  white-space: nowrap;
   color: var(--text-2);
+}
+.menu-item:disabled {
+  color: var(--text-3);
+  background: none;
+  cursor: default;
 }
 .menu-field select {
   min-width: 124px;
@@ -556,6 +562,12 @@ body.frameless-mode.drag-mode .tile iframe {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   color: var(--text);
+}
+.debug-table .debug-title {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .debug-header {
   display: flex;

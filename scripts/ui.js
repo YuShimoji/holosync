@@ -6,11 +6,12 @@
  */
 import { storageAdapter } from './storage.js';
 import { videos, playerStates, state, SYNC_SETTINGS, EDGE_REVEAL_DISTANCE_PX } from './state.js';
-import { buildEmbedUrl, sanitizeEmbedSettings, persistEmbedSettings } from './player.js';
+import { reloadTileIframe, sanitizeEmbedSettings, persistEmbedSettings } from './player.js';
 import { syncAll, restartSyncLoop } from './sync.js';
 import { toggleQuickFit, toggleFocusMode, isFocusModeActive, exitFocusMode } from './fitmode.js';
 import { setDebugPanelOpen, isDebugPanelOpen } from './debug.js';
 import { setLabel } from './icons.js';
+import { openDialog, closeDialog, isDialogOpen } from './dialog.js';
 
 // ── DOM References ─────────────────────────────────────────
 
@@ -22,7 +23,6 @@ const darkModeToggle = document.getElementById('darkModeToggle');
 const toolbarToggleBtn = document.getElementById('toolbarToggleBtn');
 const immersiveToggleBtn = document.getElementById('immersiveToggleBtn');
 const helpModal = document.getElementById('helpModal');
-const shareModal = document.getElementById('shareModal');
 const showHelpBtn = document.getElementById('showHelpBtn');
 const closeHelpBtn = document.getElementById('closeHelpBtn');
 const gridEl = document.getElementById('grid');
@@ -340,12 +340,7 @@ function initMenus() {
 // ── Help Modal ─────────────────────────────────────────────
 
 function showHelp() {
-  helpModal.classList.add('active');
-  closeHelpBtn.focus();
-}
-
-function hideHelp() {
-  helpModal.classList.remove('active');
+  openDialog(helpModal, closeHelpBtn);
 }
 
 // ── Embed Settings UI ──────────────────────────────────────
@@ -369,13 +364,8 @@ function syncEmbedSettingsUI() {
 }
 
 function applyEmbedSettingsToExistingVideos() {
-  videos.forEach((video) => {
-    const win = video.iframe?.contentWindow;
-    const st = win ? playerStates.get(win) : null;
-    const start = Number.isFinite(st?.time) ? st.time : undefined;
-    const autoplay = st?.state === 1 ? 1 : 0;
-    video.iframe.src = buildEmbedUrl(video.id, { mute: 0, start, autoplay });
-  });
+  // Tiles that have not loaded yet pick the new settings up when they do.
+  videos.filter((video) => video.iframeLoaded).forEach(reloadTileIframe);
   if (videos.length > 0) {
     setTimeout(() => {
       syncAll();
@@ -533,6 +523,7 @@ export function focusComposer() {
  * @param {Function} deps.pauseAll
  * @param {Function} deps.muteAll
  * @param {Function} deps.unmuteAll
+ * @param {Function} deps.syncNow
  */
 export function initUI(deps) {
   initMenus();
@@ -658,10 +649,10 @@ export function initUI(deps) {
   // Help modal
   showHelpBtn.addEventListener('click', showHelp);
   document.getElementById('emptyHelpBtn')?.addEventListener('click', showHelp);
-  closeHelpBtn.addEventListener('click', hideHelp);
+  closeHelpBtn.addEventListener('click', closeDialog);
   helpModal.addEventListener('click', (e) => {
     if (e.target === helpModal) {
-      hideHelp();
+      closeDialog();
     }
   });
 
@@ -738,6 +729,9 @@ export function initUI(deps) {
 
   // Keyboard shortcuts
   document.addEventListener('keydown', (e) => {
+    if (isDialogOpen()) {
+      return;
+    }
     const tag = e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target.isContentEditable) {
       return;
@@ -763,6 +757,10 @@ export function initUI(deps) {
 
     switch (e.key) {
       case ' ':
+        // Space presses a control reached with the keyboard; after a mouse click it stays play/pause.
+        if (e.target.matches?.('button:focus-visible, summary:focus-visible')) {
+          return;
+        }
         e.preventDefault();
         if (
           videos.some((v) => {
@@ -789,7 +787,7 @@ export function initUI(deps) {
         break;
       case 's':
       case 'S':
-        syncAll();
+        deps.syncNow();
         break;
       case 't':
       case 'T':
@@ -818,11 +816,7 @@ function handleEscape(e) {
     }
     return;
   }
-  if (helpModal.classList.contains('active')) {
-    hideHelp();
-  } else if (shareModal?.classList.contains('active')) {
-    shareModal.classList.remove('active');
-  } else if (document.querySelector('details.cmd-menu[open]')) {
+  if (document.querySelector('details.cmd-menu[open]')) {
     closeMenus();
   } else if (isDebugPanelOpen()) {
     setDebugPanelOpen(false);
@@ -850,16 +844,23 @@ function ensureToastContainer() {
  * @param {number|object} [options] - Duration in ms, or an options object.
  * @param {number} [options.duration=3200]
  * @param {'info'|'error'|'live'} [options.kind='info']
+ * @param {string} [options.key] - A new toast replaces an earlier one with the same key.
  * @param {string} [options.actionLabel] - Label of an optional action button.
  * @param {Function} [options.onAction]
  */
 export function showToast(message, options = {}) {
   const opts = typeof options === 'number' ? { duration: options } : options;
-  const { duration = 3200, kind = 'info', actionLabel, onAction } = opts;
+  const { duration = 3200, kind = 'info', key, actionLabel, onAction } = opts;
   const container = ensureToastContainer();
+  if (key) {
+    container.querySelector(`[data-key="${key}"]`)?.remove();
+  }
   const toast = document.createElement('div');
   toast.className = 'toast';
   toast.dataset.kind = kind;
+  if (key) {
+    toast.dataset.key = key;
+  }
   toast.setAttribute('role', kind === 'error' ? 'alert' : 'status');
   const text = document.createElement('span');
   text.textContent = message;

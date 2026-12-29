@@ -8,6 +8,7 @@ import { showToast } from './ui.js';
 import { icon, setLabel } from './icons.js';
 
 const watchHistoryList = document.getElementById('watchHistoryList');
+const watchHistoryClear = document.getElementById('watchHistoryClear');
 const topChannelsList = document.getElementById('topChannelsList');
 const suggestionBar = document.getElementById('suggestionBar');
 const suggestionScroll = document.getElementById('suggestionScroll');
@@ -25,12 +26,18 @@ function formatWatchTime(seconds) {
 
 let _createTile;
 let _onSearchChannel;
+// Each row registers how to refresh its "added" state.
+let _rowUpdates = [];
 
 function renderWatchHistory(history) {
   if (!watchHistoryList) {
     return;
   }
   watchHistoryList.innerHTML = '';
+  _rowUpdates = [];
+  if (watchHistoryClear) {
+    watchHistoryClear.hidden = history.length === 0;
+  }
   if (!history.length) {
     const empty = document.createElement('li');
     empty.className = 'watch-history-empty panel-empty';
@@ -56,34 +63,42 @@ function renderWatchHistory(history) {
     const addBtn = document.createElement('button');
     addBtn.type = 'button';
     addBtn.className = 'list-row-btn watch-history-add';
-    const markAdded = () => {
-      addBtn.classList.add('added');
-      addBtn.disabled = true;
-      addBtn.replaceChildren(icon('check', 'icon-sm'));
-      setLabel(addBtn, '追加済み');
+    const updateAdded = () => {
+      const added = hasVideo(item.id);
+      addBtn.classList.toggle('added', added);
+      addBtn.disabled = added;
+      addBtn.replaceChildren(icon(added ? 'check' : 'plus', 'icon-sm'));
+      setLabel(addBtn, added ? '追加済み' : `「${label}」を追加`);
     };
-    addBtn.appendChild(icon('plus', 'icon-sm'));
-    setLabel(addBtn, `「${label}」を追加`);
-    if (hasVideo(item.id)) {
-      markAdded();
-    }
+    updateAdded();
+    _rowUpdates.push(updateAdded);
     const add = (e) => {
       e.stopPropagation();
       if (!hasVideo(item.id) && _createTile) {
         _createTile(item.id);
-        markAdded();
         showToast(`「${label}」を追加しました。`);
       }
     };
     title.addEventListener('click', add);
     addBtn.addEventListener('click', add);
 
-    titleRow.appendChild(title);
-    titleRow.appendChild(addBtn);
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'list-row-btn danger watch-history-remove';
+    removeBtn.appendChild(icon('x', 'icon-sm'));
+    setLabel(removeBtn, `「${label}」を履歴から消す`);
+    removeBtn.addEventListener('click', () => removeHistory([item.id]));
+
+    titleRow.append(title, addBtn, removeBtn);
 
     const meta = document.createElement('div');
     meta.className = 'watch-history-meta';
-    const dateText = new Date(item.watchedAt).toLocaleString();
+    const dateText = new Date(item.watchedAt).toLocaleString('ja-JP', {
+      month: 'numeric',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
     const channel = item.channel ? `${item.channel} \u2022 ` : '';
     meta.textContent = `${channel}${formatWatchTime(item.watchedSeconds)} \u2022 ${dateText}`;
 
@@ -368,7 +383,7 @@ export async function loadSuggestions() {
       if (!hasVideo(s.id) && _createTile) {
         _createTile(s.id);
         card.classList.add('added');
-        showToast(`${s.title} を追加しました`);
+        showToast(`「${s.title}」を追加しました。`);
       }
     });
 
@@ -410,6 +425,41 @@ export async function saveWatchHistoryEntry(video, watchedSeconds) {
   }
 }
 
+/** Remove entries from the history, with undo. */
+async function removeHistory(ids) {
+  const history = (await storageAdapter.getItem('watchHistory')) || [];
+  const removed = history.filter((item) => ids.includes(item.id));
+  if (!removed.length) {
+    return;
+  }
+  const next = history.filter((item) => !ids.includes(item.id));
+  await storageAdapter.setItem('watchHistory', next);
+  renderWatchHistory(next);
+  loadSuggestions();
+  showToast(
+    removed.length === 1
+      ? `「${removed[0].title || removed[0].id}」を履歴から消しました。`
+      : `視聴履歴 ${removed.length} 件を消しました。`,
+    {
+      duration: 8000,
+      actionLabel: '元に戻す',
+      onAction: async () => {
+        // Keep whatever was watched in the meantime.
+        const current = (await storageAdapter.getItem('watchHistory')) || [];
+        const restored = [
+          ...current,
+          ...removed.filter((item) => !current.some((c) => c.id === item.id)),
+        ]
+          .sort((a, b) => b.watchedAt - a.watchedAt)
+          .slice(0, WATCH_HISTORY_MAX);
+        await storageAdapter.setItem('watchHistory', restored);
+        renderWatchHistory(restored);
+        loadSuggestions();
+      },
+    }
+  );
+}
+
 export async function loadWatchHistory() {
   try {
     const history = (await storageAdapter.getItem('watchHistory')) || [];
@@ -428,4 +478,9 @@ export async function loadWatchHistory() {
 export function initHistory(deps) {
   _createTile = deps.createTile;
   _onSearchChannel = deps.onSearchChannel || null;
+  document.addEventListener('holosync:tiles-changed', () => _rowUpdates.forEach((fn) => fn()));
+  watchHistoryClear?.addEventListener('click', async () => {
+    const history = (await storageAdapter.getItem('watchHistory')) || [];
+    removeHistory(history.map((item) => item.id));
+  });
 }

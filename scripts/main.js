@@ -28,6 +28,8 @@ import {
   buildEmbedUrl,
   advanceQueue,
   appendToQueue,
+  setTileError,
+  requestRemoveTiles,
 } from './player.js';
 import {
   normalizePlayerInfoMessage,
@@ -66,11 +68,12 @@ import {
   refreshTileStackOrder,
   loadLayoutSettings,
   setLayout,
+  setSyncGroupForAll,
 } from './layout.js';
 import { initInput } from './input.js';
 import { initFeed } from './feed.js';
 import { initChannel } from './channel.js';
-import { initFitMode, isFocusModeActive, toggleFocusMode } from './fitmode.js';
+import { initFitMode, isFocusModeActive, onVideosChanged, toggleFocusMode } from './fitmode.js';
 import { initLiveProbe, recordProbeAction, recordProbeEvent } from './live-probe.js';
 import {
   createTileControlBar,
@@ -111,7 +114,8 @@ initPlayer({
   setAudioFocus,
   refreshAudioFocus: (entry) => updateAudioFocus(entry),
   toggleFocusMode,
-  onTileIframeLoaded: () => applyAudioFocus(),
+  onTileIframeLoaded: (entry) => applyTileDefaults(entry),
+  onTilesRemoved: offerTileRestore,
   clearAudioFocus: () => setAudioFocus(null),
   createTileControlBar,
   destroyTileControlBar,
@@ -132,10 +136,8 @@ function trackPlayerState(win, info) {
   if (Number.isFinite(nextDuration) && nextDuration > 0) {
     record.duration = nextDuration;
   }
-  const nextErrorCode = Number(info?.errorCode);
-  if (Number.isFinite(nextErrorCode)) {
-    record.errorCode = nextErrorCode;
-  } else if (typeof info?.errorCode === 'string') {
+  const previousErrorCode = record.errorCode ?? null;
+  if (info?.errorCode !== undefined && info.errorCode !== null) {
     record.errorCode = info.errorCode;
   }
   record.lastUpdate = Date.now();
@@ -173,6 +175,19 @@ function trackPlayerState(win, info) {
     errorCode: record.errorCode ?? null,
   });
 
+  // A player answers only once it accepts commands, so volume and speed sent earlier may be lost.
+  if (!video.playerReady) {
+    video.playerReady = true;
+    applyTileDefaults(video);
+  }
+
+  if (record.state === 1 && record.errorCode !== undefined && record.errorCode !== null) {
+    setTileError(video, null);
+  } else if ((record.errorCode ?? null) !== previousErrorCode) {
+    handlePlayerError(video, record.errorCode);
+  }
+  updatePlayPauseIcon();
+
   // Restore saved playback position from shared URL
   if (video.pendingSeekTime !== null && video.pendingSeekTime !== undefined) {
     const seekTime = video.pendingSeekTime;
@@ -206,11 +221,20 @@ function trackPlayerState(win, info) {
   if (previousState !== 0 && record.state === 0 && video.queue) {
     advanceQueue(video);
   }
-
-  updatePlayPauseIcon();
 }
 
-let isMuted = false;
+/** A queue skips a video that cannot play; any other tile explains what happened. */
+function handlePlayerError(video, errorCode) {
+  const title = video.meta?.title || video.id;
+  if (video.queue && advanceQueue(video)) {
+    showToast(`「${title}」を再生できないため、キューの次の動画へ進みました。`, {
+      kind: 'error',
+      duration: 6000,
+    });
+    return;
+  }
+  setTileError(video, errorCode);
+}
 
 function updatePlayPauseIcon() {
   const anyPlaying = videos.some((v) => {
@@ -223,10 +247,11 @@ function updatePlayPauseIcon() {
 }
 
 function updateMuteIcon() {
-  setIcon(muteIcon, isMuted ? 'volume-off' : 'volume');
-  muteToggle.classList.toggle('active', isMuted);
-  muteToggle.setAttribute('aria-pressed', String(isMuted));
-  setLabel(muteToggle, isMuted ? 'ミュート解除 (U)' : 'すべてミュート (M)');
+  const muted = state.allMuted;
+  setIcon(muteIcon, muted ? 'volume-off' : 'volume');
+  muteToggle.classList.toggle('active', muted);
+  muteToggle.setAttribute('aria-pressed', String(muted));
+  setLabel(muteToggle, muted ? 'ミュート解除 (U)' : 'すべてミュート (M)');
 }
 
 function playAll() {
@@ -248,23 +273,24 @@ function pauseAll() {
 
 const DUCKING_RATIO = 0.2;
 
+// Mute is a layer over the audio mode: the master and the volume stay as they
+// were, and tiles added or recovered meanwhile stay silent too.
 function muteAll() {
-  setAudioFocus(null);
   recordProbeAction('mute-all', { tileCount: videos.length });
-  videos.forEach((v) => sendCommand(v.iframe, 'mute'));
-  isMuted = true;
+  state.allMuted = true;
+  applyAudioFocus();
   updateMuteIcon();
 }
 
 function unmuteAll() {
-  setAudioFocus(null);
   recordProbeAction('unmute-all', { tileCount: videos.length });
-  videos.forEach((v) => sendCommand(v.iframe, 'unMute'));
-  isMuted = false;
+  state.allMuted = false;
+  applyAudioFocus();
   updateMuteIcon();
 }
 
 function setSpeedAll(rate) {
+  state.playbackRate = rate;
   recordProbeAction('speed-all', { tileCount: videos.length, rate });
   videos.forEach((v) => sendCommand(v.iframe, 'setPlaybackRate', [rate]));
 }
@@ -298,14 +324,14 @@ playPauseToggle.addEventListener('click', () => {
 });
 
 muteToggle.addEventListener('click', () => {
-  if (isMuted) {
+  if (state.allMuted) {
     unmuteAll();
   } else {
     muteAll();
   }
 });
 
-syncAllBtn.addEventListener('click', syncAll);
+syncAllBtn.addEventListener('click', syncNow);
 
 speedAllSelect.addEventListener('change', (e) => {
   const rate = parseFloat(e.target.value);
@@ -325,6 +351,85 @@ volumeAll.addEventListener('input', (e) => {
   volumeVal.textContent = String(val);
   setVolumeAll(val);
   persistVolume(val);
+  if (state.allMuted && val > 0) {
+    // Turning the volume up is a request to hear something.
+    unmuteAll();
+  }
+});
+
+function groupAllTiles(groupId) {
+  setSyncGroupForAll(groupId);
+  showToast(
+    groupId
+      ? `${videos.length} 本を同期グループ ${groupId} に入れました。`
+      : 'すべてのタイルを独立にしました。',
+    { key: 'sync' }
+  );
+  if (groupId) {
+    syncAll();
+  }
+}
+
+/** Sync now, and say why when there was nothing to align. */
+function syncNow() {
+  const { grouped, aligned } = syncAll();
+  if (videos.length < 2) {
+    showToast('同期するには、動画が 2 本以上必要です。', { key: 'sync' });
+  } else if (grouped === 0) {
+    showToast('同期グループが未設定です。', {
+      key: 'sync',
+      duration: 8000,
+      actionLabel: 'すべて同期する',
+      onAction: () => groupAllTiles('A'),
+    });
+  } else if (aligned === 0) {
+    showToast('再生中の動画が 2 本未満のため、そろえられませんでした。', { key: 'sync' });
+  } else {
+    showToast(`${aligned} 本をそろえました。`, { key: 'sync', duration: 1800 });
+  }
+}
+
+/** Offer to bring removed tiles back with their position, queue and playback time. */
+function offerTileRestore(removed) {
+  onVideosChanged();
+  const message =
+    removed.length === 1
+      ? `「${removed[0].title}」を削除しました。`
+      : `${removed.length} 本の動画を削除しました。`;
+  showToast(message, {
+    duration: 8000,
+    actionLabel: '元に戻す',
+    onAction: () => {
+      state.isRestoring = true;
+      let master = null;
+      for (const { id, options, wasAudioMaster } of removed) {
+        const entry = createTile(id, {
+          ...options,
+          index: Math.min(options.index, videos.length),
+        });
+        master = wasAudioMaster ? entry : master;
+      }
+      state.isRestoring = false;
+      persistVideos();
+      if (master && !state.audioFocusTileId) {
+        updateAudioFocus(master);
+      }
+      onVideosChanged();
+    },
+  });
+}
+
+const syncAllTilesBtn = document.getElementById('groupAllBtn');
+const ungroupAllBtn = document.getElementById('ungroupAllBtn');
+const removeAllBtn = document.getElementById('removeAllBtn');
+syncAllTilesBtn.addEventListener('click', () => groupAllTiles('A'));
+ungroupAllBtn.addEventListener('click', () => groupAllTiles(null));
+removeAllBtn.addEventListener('click', () => requestRemoveTiles([...videos]));
+document.addEventListener('holosync:tiles-changed', () => {
+  syncAllTilesBtn.disabled = videos.length < 2;
+  ungroupAllBtn.disabled = videos.length === 0;
+  removeAllBtn.disabled = videos.length === 0;
+  updatePlayPauseIcon();
 });
 
 async function initializeApp() {
@@ -546,7 +651,7 @@ function queueVideo(videoId, targetTileId = null) {
 
 initInput();
 initFeed({ createTile, hasVideo, queueVideo });
-initUI({ playAll, pauseAll, muteAll, unmuteAll });
+initUI({ playAll, pauseAll, muteAll, unmuteAll, syncNow });
 initDebugPanel();
 initLiveProbe();
 initElectron();
@@ -772,7 +877,32 @@ async function restoreTileSelections() {
 }
 
 function setAudioFocus(entry) {
-  updateAudioFocus(entry && entry.tileId === state.audioFocusTileId ? null : entry);
+  const next = entry && entry.tileId === state.audioFocusTileId ? null : entry;
+  if (next && state.allMuted) {
+    // Choosing a tile to listen to ends the overall mute.
+    state.allMuted = false;
+    updateMuteIcon();
+  }
+  updateAudioFocus(next);
+  if (next && state.audioMode === 'normal' && videos.length > 1) {
+    showToast('音声モードが「通常」のため、ほかのタイルの音も鳴ります。', {
+      key: 'audio-mode',
+      duration: 8000,
+      actionLabel: 'この動画だけ聞く',
+      onAction: () => {
+        audioModeSelect.value = 'solo';
+        audioModeSelect.dispatchEvent(new Event('change'));
+      },
+    });
+  }
+}
+
+/** Bring a freshly loaded player in line with the current volume, mute and speed. */
+function applyTileDefaults(entry) {
+  applyAudioFocus();
+  if (state.playbackRate !== 1) {
+    sendCommand(entry.iframe, 'setPlaybackRate', [state.playbackRate]);
+  }
 }
 
 function updateAudioFocus(entry) {
@@ -799,6 +929,11 @@ function updateAudioFocus(entry) {
 function applyAudioFocus() {
   const masterTileId = state.audioFocusTileId;
   const vol = parseInt(volumeAll.value, 10);
+
+  if (state.allMuted) {
+    videos.forEach((v) => sendCommand(v.iframe, 'mute'));
+    return;
+  }
 
   if (!masterTileId || state.audioMode === 'normal') {
     for (const v of videos) {

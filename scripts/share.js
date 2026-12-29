@@ -4,6 +4,7 @@
  */
 import { storageAdapter } from './storage.js';
 import { videos, state, playerStates } from './state.js';
+import { openDialog, closeDialog } from './dialog.js';
 
 // DOM references (share-related)
 const shareStatus = document.getElementById('shareStatus');
@@ -97,6 +98,7 @@ async function copyToClipboard(text) {
     // Fallback below
   }
   try {
+    const focused = document.activeElement;
     const temp = document.createElement('textarea');
     temp.value = text;
     temp.setAttribute('readonly', '');
@@ -106,6 +108,7 @@ async function copyToClipboard(text) {
     temp.select();
     const ok = document.execCommand('copy');
     document.body.removeChild(temp);
+    focused?.focus();
     return ok;
   } catch (e) {
     return false;
@@ -120,14 +123,11 @@ function showShareModal(url) {
   shareQrBox.hidden = true;
   shareQrImg.removeAttribute('src');
   setShareStatus('');
-  shareModal.classList.add('active');
-}
-
-function hideShareModal() {
-  if (!shareModal) {
-    return;
-  }
-  shareModal.classList.remove('active');
+  // A localhost address means nothing to a phone, so there is no point in a QR code.
+  const isLocal = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+  shareQrBtn.hidden = isLocal;
+  document.getElementById('shareLocalHint').hidden = !isLocal;
+  openDialog(shareModal, copyShareBtn);
 }
 
 export function initShare() {
@@ -145,12 +145,12 @@ export function initShare() {
   });
 
   if (closeShareBtn) {
-    closeShareBtn.addEventListener('click', hideShareModal);
+    closeShareBtn.addEventListener('click', closeDialog);
   }
   if (shareModal) {
     shareModal.addEventListener('click', (e) => {
       if (e.target === shareModal) {
-        hideShareModal();
+        closeDialog();
       }
     });
   }

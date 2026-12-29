@@ -28,8 +28,11 @@ function parseTransfer(input) {
       throw new Error('YouTube URLが必要です。');
     }
     const t = url.searchParams.get('t') || url.searchParams.get('start');
-    if (payload.t === undefined && payload.startSeconds === undefined && t && /^\d+$/.test(t)) {
-      payload.startSeconds = Number(t);
+    // 90, 90s, 1h2m3s — the forms YouTube itself puts in links.
+    const time = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/.exec(t || '');
+    if (payload.t === undefined && payload.startSeconds === undefined && t && time) {
+      payload.startSeconds =
+        Number(time[1] || 0) * 3600 + Number(time[2] || 0) * 60 + Number(time[3] || 0);
     }
   }
   if (videoId && fromUrl && videoId !== fromUrl) {

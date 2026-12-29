@@ -2,7 +2,7 @@
  * @file scripts/tile-controls.js
  * @brief Per-tile playback row: seek, play/pause, volume, time, title and queue.
  */
-import { playerStates, videos } from './state.js';
+import { playerStates, videos, state } from './state.js';
 import { sendCommand } from './player.js';
 import { isLikelyLive } from './sync.js';
 import { icon, setIcon, setLabel } from './icons.js';
@@ -107,11 +107,12 @@ export function createTileControlBar(videoEntry) {
     e.stopPropagation();
     const masterVolSlider = getMasterVolumeSlider();
     const currentVol = masterVolSlider ? parseInt(masterVolSlider.value, 10) : 50;
-    if (currentVol > 0) {
-      bar._prevVolume = currentVol;
-      _setMasterVolume(0);
+    if (!state.allMuted && currentVol === 0) {
+      // Silent because the slider is at zero: give it an audible level.
+      _setMasterVolume(50);
     } else {
-      _setMasterVolume(bar._prevVolume || 50);
+      // One mute for the whole app: the same switch as the command bar.
+      document.getElementById('muteToggle')?.click();
     }
   });
 
@@ -180,7 +181,7 @@ export function updateTileControlBar(videoEntry) {
     if (parseInt(cb.volSlider.value, 10) !== masterVol) {
       cb.volSlider.value = String(masterVol);
     }
-    const muted = masterVol === 0;
+    const muted = state.allMuted || masterVol === 0;
     if (cb._muted !== muted) {
       cb._muted = muted;
       setIcon(cb.muteBtn, muted ? 'volume-off' : 'volume');

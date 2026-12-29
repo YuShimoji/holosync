@@ -4,7 +4,8 @@
  */
 import { hasVideo, youtubeApiKey } from './state.js';
 import { storageAdapter } from './storage.js';
-import { parseYouTubeId, parsePlaylistId, createTile } from './player.js';
+import { createTile } from './player.js';
+import { parseYouTubeId, parsePlaylistId, parseStartSeconds } from './youtube-url.js';
 import { fetchPlaylistItems } from './search.js';
 import { parseChannelInput, addChannel } from './channel.js';
 import { onVideosChanged } from './fitmode.js';
@@ -248,7 +249,7 @@ function classifyInput(text) {
   for (const line of lines) {
     const vid = parseYouTubeId(line);
     if (vid) {
-      urls.push({ line, videoId: vid });
+      urls.push({ line, videoId: vid, startSeconds: parseStartSeconds(line) });
       continue;
     }
     const plId = parsePlaylistId(line);
@@ -261,7 +262,7 @@ function classifyInput(text) {
       channels.push({ line, channel: ch });
       continue;
     }
-    if (/^(?:https?:\/\/|www\.)/i.test(line)) {
+    if (/^(?:https?:\/\/|www\.|(?:[a-z]+\.)?youtube\.com\/|youtu\.be\/)/i.test(line)) {
       unsupportedUrls.push(line);
       continue;
     }
@@ -316,6 +317,14 @@ async function parseAndPreview() {
     }
   }
 
+  // The same video may have been edited to another start position.
+  for (const { videoId, startSeconds } of urls) {
+    const entry = previewMap.get(videoId);
+    if (entry) {
+      entry.startSeconds = startSeconds;
+    }
+  }
+
   // Remove stale entries
   for (const [vid, entry] of previewMap) {
     if (entry.isSearch) {
@@ -337,7 +346,7 @@ async function parseAndPreview() {
   // Fetch oEmbed for new video IDs
   const newVideoIds = urls.filter((u) => !previewMap.has(u.videoId));
   if (newVideoIds.length > 0) {
-    const fetches = newVideoIds.map(async ({ videoId }) => {
+    const fetches = newVideoIds.map(async ({ videoId, startSeconds }) => {
       const meta = await fetchOEmbed(videoId);
       const isDuplicate = hasVideo(videoId);
       previewMap.set(videoId, {
@@ -347,6 +356,7 @@ async function parseAndPreview() {
         thumbUrl: meta.thumbUrl,
         checked: !isDuplicate,
         isDuplicate,
+        startSeconds,
       });
     });
     await Promise.allSettled(fetches);
@@ -488,6 +498,10 @@ async function parseAndPreview() {
   updateAddBar();
 }
 
+function formatStart(seconds) {
+  return formatDuration(`PT${seconds}S`);
+}
+
 // ── Render Preview List ────────────────────────────────────
 
 function renderPreviewList() {
@@ -547,9 +561,11 @@ function renderPreviewList() {
     author.textContent = entry.author;
     info.appendChild(title);
     info.appendChild(author);
-    const metadata = [entry.duration, entry.viewCount ? `${entry.viewCount}回視聴` : ''].filter(
-      Boolean
-    );
+    const metadata = [
+      entry.duration,
+      entry.viewCount ? `${entry.viewCount}回視聴` : '',
+      entry.startSeconds ? `${formatStart(entry.startSeconds)} から` : '',
+    ].filter(Boolean);
     if (metadata.length) {
       const meta = document.createElement('div');
       meta.className = 'sb-result-meta';
@@ -625,7 +641,7 @@ function resetComposer() {
 function submitSelected() {
   const selected = getSelectedEntries();
   for (const entry of selected) {
-    createTile(entry.videoId);
+    createTile(entry.videoId, { startSeconds: entry.startSeconds ?? undefined });
   }
   resetComposer();
   if (selected.length > 0) {
@@ -679,7 +695,7 @@ async function handleDroppedText(text) {
     }
     const id = parseYouTubeId(trimmed);
     if (id && !hasVideo(id)) {
-      createTile(id);
+      createTile(id, { startSeconds: parseStartSeconds(trimmed) ?? undefined });
       added++;
     }
   }

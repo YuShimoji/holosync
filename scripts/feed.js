@@ -2,6 +2,7 @@ import { parseFeed } from './rss-parser.js';
 import { rankFeed } from './feed-engine.js';
 import { storageAdapter } from './storage.js';
 import { showToast } from './ui.js';
+import { isDialogOpen } from './dialog.js';
 
 const blankProfile = (name = 'マイフィード') => ({
   id: crypto.randomUUID(),
@@ -126,12 +127,12 @@ export function initFeed({ createTile, hasVideo, queueVideo }) {
     box.append(heading, body);
     results.append(box);
   }
-  function setAdded(button) {
-    button.textContent = '追加済み';
-    button.disabled = true;
-  }
+  // Each card registers how to refresh its "added" state.
+  let cardUpdates = [];
+  document.addEventListener('holosync:tiles-changed', () => cardUpdates.forEach((fn) => fn()));
   function render() {
     results.replaceChildren();
+    cardUpdates = [];
     const ranked = rankFeed(entries, current());
     if (!ranked.length && !status.dataset.state?.startsWith('loading')) {
       renderEmpty();
@@ -176,18 +177,20 @@ export function initFeed({ createTile, hasVideo, queueVideo }) {
       queue.textContent = 'キューに追加';
       queue.title = '音声マスター（なければ先頭）のタイルで、今の動画の次に再生します';
       queue.setAttribute('aria-label', `${title.textContent}をキューに追加`);
-      if (hasVideo(entry.videoId)) {
-        setAdded(add);
-        queue.hidden = true;
-      }
+      const updateAdded = () => {
+        const added = hasVideo(entry.videoId);
+        add.textContent = added ? '追加済み' : '追加';
+        add.disabled = added;
+        queue.hidden = added;
+      };
+      updateAdded();
+      cardUpdates.push(updateAdded);
       add.addEventListener('click', () => {
         if (!hasVideo(entry.videoId)) {
           owner.set(entry.videoId, { profileId: activeId, channelId: entry.channelId });
           createTile(entry.videoId);
           showToast(`「${title.textContent}」を追加しました。`);
         }
-        setAdded(add);
-        queue.hidden = true;
       });
       queue.addEventListener('click', () => {
         if (queueVideo?.(entry.videoId)) {
@@ -279,6 +282,9 @@ export function initFeed({ createTile, hasVideo, queueVideo }) {
   document.addEventListener(
     'keydown',
     (event) => {
+      if (isDialogOpen()) {
+        return;
+      }
       const editable = event.target.closest('input, textarea, select, [contenteditable="true"]');
       if (
         ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') ||

@@ -8,6 +8,7 @@ import {
   suspendedPlayers,
   speedAdjustedPlayers,
   SYNC_SETTINGS,
+  state as appState,
 } from './state.js';
 import { sendCommand, requestPlayerSnapshot } from './player.js';
 import { recordProbeAction, recordProbeEvent } from './live-probe.js';
@@ -51,7 +52,7 @@ function getStateLabel(state) {
     case 3:
       return 'バッファリング';
     case 5:
-      return '動画キュー済';
+      return '再生待ち';
     default:
       return state >= 100 ? '広告中' : `不明(${state})`;
   }
@@ -267,6 +268,12 @@ function attemptRecovery(video, reason, leaderRecord) {
 // Reconciliation
 // ---------------------------------------------------------------------------
 
+/** End a drift correction by going back to the speed chosen for all tiles. */
+function restoreRate(entry) {
+  sendCommand(entry.v.iframe, 'setPlaybackRate', [appState.playbackRate]);
+  speedAdjustedPlayers.delete(entry.win);
+}
+
 function reconcileGroup(groupVideos, now) {
   const activeEntries = [];
   const rejoinQueue = [];
@@ -324,8 +331,7 @@ function reconcileGroup(groupVideos, now) {
     if (entry.v === leaderEntry.v) {
       // Reset leader's speed if it was previously adjusted as a follower
       if (speedAdjustedPlayers.has(entry.win)) {
-        sendCommand(entry.v.iframe, 'setPlaybackRate', [1]);
-        speedAdjustedPlayers.delete(entry.win);
+        restoreRate(entry);
       }
       continue;
     }
@@ -339,8 +345,7 @@ function reconcileGroup(groupVideos, now) {
       // Live streams report DVR-relative currentTime, so seekTo-based sync
       // would pull followers away from the live edge.
       if (speedAdjustedPlayers.has(entry.win)) {
-        sendCommand(entry.v.iframe, 'setPlaybackRate', [1]);
-        speedAdjustedPlayers.delete(entry.win);
+        restoreRate(entry);
       }
       // Exception: if follower has a manual offset, apply it via seekTo once.
       // This lets users align live streams with known delay differences.
@@ -364,19 +369,18 @@ function reconcileGroup(groupVideos, now) {
         // Hard correction: seekTo for large drift
         sendCommand(entry.v.iframe, 'seekTo', [expectedTime, true]);
         if (speedAdjustedPlayers.has(entry.win)) {
-          sendCommand(entry.v.iframe, 'setPlaybackRate', [1]);
-          speedAdjustedPlayers.delete(entry.win);
+          restoreRate(entry);
         }
       } else if (absDrift > softToleranceSec) {
         // Soft correction: adjust playback speed to converge
         const factor = SYNC_SETTINGS.speedCorrectionFactor;
-        const rate = drift > 0 ? 1 - factor : 1 + factor;
-        sendCommand(entry.v.iframe, 'setPlaybackRate', [rate]);
+        const rate = appState.playbackRate * (drift > 0 ? 1 - factor : 1 + factor);
+        // The player accepts 0.25x to 2x; beyond that a seek corrects the drift.
+        sendCommand(entry.v.iframe, 'setPlaybackRate', [Math.min(2, Math.max(0.25, rate))]);
         speedAdjustedPlayers.add(entry.win);
       } else if (speedAdjustedPlayers.has(entry.win)) {
         // Within soft tolerance: restore normal speed
-        sendCommand(entry.v.iframe, 'setPlaybackRate', [1]);
-        speedAdjustedPlayers.delete(entry.win);
+        restoreRate(entry);
       }
     }
 
@@ -412,8 +416,7 @@ function reconcileGroup(groupVideos, now) {
     }
     // Reset speed on rejoin
     if (speedAdjustedPlayers.has(entry.win)) {
-      sendCommand(entry.v.iframe, 'setPlaybackRate', [1]);
-      speedAdjustedPlayers.delete(entry.win);
+      restoreRate(entry);
     }
     const offsetSec = (entry.v.offsetMs || 0) / 1000;
     const expectedTime = leaderRecord.time + offsetSec;
@@ -471,9 +474,15 @@ function groupAwareReconcile() {
   }
 }
 
+/**
+ * Align every sync group to its leader now.
+ * @returns {{grouped: number, aligned: number}} Tiles in a group of two or more,
+ *   and tiles that belong to a group whose leader is playing.
+ */
 function syncAll() {
+  const result = { grouped: 0, aligned: 0 };
   if (!videos.length) {
-    return;
+    return result;
   }
   recordProbeAction('sync-all', { tileCount: videos.length });
   const now = Date.now();
@@ -492,6 +501,9 @@ function syncAll() {
   }
 
   for (const [, groupVideos] of groups) {
+    if (groupVideos.length > 1) {
+      result.grouped += groupVideos.length;
+    }
     const activeEntries = [];
     for (const v of groupVideos) {
       if (!v.iframeLoaded) {
@@ -510,6 +522,9 @@ function syncAll() {
     if (!leader || typeof leader.rec?.time !== 'number') {
       continue;
     }
+    if (activeEntries.length > 1) {
+      result.aligned += activeEntries.length;
+    }
     const liveMode = isLikelyLive(leader.rec);
     for (const entry of activeEntries) {
       if (entry.v === leader.v) {
@@ -524,6 +539,7 @@ function syncAll() {
       }
     }
   }
+  return result;
 }
 
 // ---------------------------------------------------------------------------

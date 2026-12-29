@@ -87,7 +87,7 @@
     "pct": 100,
     "cat": "ui",
     "file": "docs/specs/playlist-queue-mode.md",
-    "summary": "Single-tile queue playback with stable tile identity and queue round-trips through local storage, shared URL, JSON, and presets."
+    "summary": "Single-tile queue playback with a jump/reorder/remove list, error skipping, stable tile identity and queue round-trips through local storage, shared URL, JSON, and presets."
   },
   {
     "id": "SP-012",

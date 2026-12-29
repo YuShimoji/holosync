@@ -315,7 +315,12 @@
           </div>
 
           <div class="panel-section">
-            <h2 class="panel-title">視聴履歴</h2>
+            <div class="panel-title-row">
+              <h2 class="panel-title">視聴履歴</h2>
+              <button id="watchHistoryClear" class="btn btn-ghost btn-sm" type="button" hidden>
+                すべて消去
+              </button>
+            </div>
             <ul id="watchHistoryList" class="watch-history-list"></ul>
           </div>
 
@@ -626,6 +631,13 @@
                 <option value="2">2x</option>
               </select>
             </label>
+            <hr />
+            <button id="groupAllBtn" class="menu-item" type="button" disabled>
+              <span class="menu-item-label">すべてを同期グループ A に入れる</span>
+            </button>
+            <button id="ungroupAllBtn" class="menu-item" type="button" disabled>
+              <span class="menu-item-label">すべて独立にする</span>
+            </button>
           </div>
         </details>
 
@@ -743,6 +755,10 @@
               title="ウィンドウ枠の有無を切替"
             >
               <span class="menu-item-label">フレームレス切替</span>
+            </button>
+            <hr />
+            <button id="removeAllBtn" class="menu-item" type="button" disabled>
+              <span class="menu-item-label">すべての動画を削除</span>
             </button>
             <hr />
             <button id="showHelpBtn" class="menu-item help-btn" type="button">
@@ -973,6 +989,10 @@
             <input id="shareUrlInput" type="text" spellcheck="false" />
             <button id="copyShareBtn" class="btn btn-primary" type="button">コピー</button>
           </div>
+          <p id="shareLocalHint" class="hint" hidden>
+            この URL は、同じポートで HoloSync
+            が動いているパソコンでだけ開けます。ほかの環境へ渡すときは JSON に書き出してください。
+          </p>
           <div class="share-row share-actions">
             <button id="openShareBtn" class="btn" type="button">ブラウザで開く</button>
             <button id="importShareBtn" class="btn" type="button">この URL を読み込む</button>
