@@ -39,6 +39,37 @@ export function isLikelyLive(rec) {
   return rec.duration > 43200 || (rec.duration > 3600 && edgeGap < 30);
 }
 
+/**
+ * How far a tile runs ahead of another in the same group, in seconds.
+ * Offsets share one origin, so the difference holds whichever tile leads.
+ */
+export function relativeOffsetSec(v, leader) {
+  return ((v.offsetMs || 0) - (leader.offsetMs || 0)) / 1000;
+}
+
+/** Whether a position exists in the video: 'before' its start, 'after' its end, or null. */
+function outOfRange(time, rec) {
+  if (time < 0) {
+    return 'before';
+  }
+  return rec?.duration > 0 && time > rec.duration ? 'after' : null;
+}
+
+const HOLD_LABEL = { before: '開始前', after: '終了後', ready: '再生で合流' };
+
+/** Mark a tile that has nothing to show at the group's current moment. */
+function setHold(v, hold) {
+  if ((v.hold || null) === hold) {
+    return;
+  }
+  v.hold = hold;
+  const flag = v.tile?.querySelector('.tile-flag-hold');
+  if (flag) {
+    flag.textContent = HOLD_LABEL[hold] || '';
+    flag.hidden = !hold;
+  }
+}
+
 function getStateLabel(state) {
   switch (state) {
     case -1:
@@ -274,6 +305,135 @@ function restoreRate(entry) {
   speedAdjustedPlayers.delete(entry.win);
 }
 
+/** Tiles waiting outside their range lead only when nothing else is playing. */
+function pickGroupLeader(entries) {
+  return pickLeader(entries.filter((entry) => !entry.v.hold)) || pickLeader(entries);
+}
+
+/**
+ * Hold a follower while the group is outside its range.
+ * It rejoins when the user plays it, so tiles never start on their own.
+ * @returns {boolean} true when the tile must be left alone in this cycle.
+ */
+function updateHold(v, rec, leader) {
+  if (v.queue || typeof rec?.time !== 'number') {
+    return false;
+  }
+  const outside = outOfRange(leader.rec.time + relativeOffsetSec(v, leader.v), rec);
+  if (outside) {
+    const finishing = outside === 'after' && rec.duration - rec.time < 2;
+    if (rec.state === 1 && !finishing) {
+      sendCommand(v.iframe, 'pauseVideo');
+    }
+    if (outside === 'before' && v.hold !== 'before' && rec.time > 0.5) {
+      sendCommand(v.iframe, 'seekTo', [0, true]);
+    }
+    setHold(v, outside);
+    return true;
+  }
+  if (v.hold) {
+    setHold(v, rec.state === 1 ? null : 'ready');
+  }
+  return Boolean(v.hold);
+}
+
+/** Before playing everything, hold the tiles whose start is still ahead of the others. */
+export function refreshHolds() {
+  for (const v of videos) {
+    const peers = videos.filter((p) => {
+      const rec = playerStates.get(p.iframe?.contentWindow);
+      return p.syncGroupId === v.syncGroupId && typeof rec?.time === 'number' && !isLikelyLive(rec);
+    });
+    if (!v.syncGroupId || v.queue || !peers.includes(v)) {
+      setHold(v, null);
+      continue;
+    }
+    const others = peers.filter((p) => p !== v && !p.hold);
+    if (!others.length) {
+      setHold(v, null);
+      continue;
+    }
+    const timeOf = (p) => playerStates.get(p.iframe.contentWindow).time;
+    const expected = Math.min(...others.map((p) => timeOf(p) + relativeOffsetSec(v, p)));
+    if (!v.hold && timeOf(v) <= 1 && expected < -1) {
+      setHold(v, 'before');
+    }
+  }
+}
+
+/**
+ * Seek only this tile. The position is recorded at once: YouTube reports it
+ * only after the new part has loaded, which can take seconds while paused.
+ */
+export function seekAlone(v, time) {
+  const rec = playerStates.get(v.iframe?.contentWindow);
+  sendCommand(v.iframe, 'seekTo', [time, true]);
+  if (rec) {
+    rec.time = time;
+    if (rec.state !== 1) {
+      // A seek starts a player that has not played yet.
+      sendCommand(v.iframe, 'pauseVideo');
+    }
+  }
+}
+
+/** Seek one tile and bring the rest of its group to the same moment. */
+export function seekLinked(reference, time) {
+  const groupPlaying = videos.some(
+    (v) =>
+      v.syncGroupId === reference.syncGroupId &&
+      playerStates.get(v.iframe?.contentWindow)?.state === 1
+  );
+  for (const v of videos) {
+    if (!v.iframeLoaded) {
+      continue;
+    }
+    const rec = playerStates.get(v.iframe?.contentWindow);
+    const linked = v !== reference && v.syncGroupId && v.syncGroupId === reference.syncGroupId;
+    let target = time;
+    if (linked) {
+      target += relativeOffsetSec(v, reference);
+    } else if (v !== reference) {
+      target += (v.offsetMs || 0) / 1000;
+    }
+    const outside = linked && !v.queue ? outOfRange(target, rec) : null;
+    if (outside === 'after') {
+      sendCommand(v.iframe, 'pauseVideo');
+    } else {
+      target = Math.max(0, target);
+      sendCommand(v.iframe, 'seekTo', [target, true]);
+      if (rec) {
+        rec.time = target;
+      }
+      if (outside) {
+        sendCommand(v.iframe, 'pauseVideo');
+      } else if (v.hold && groupPlaying) {
+        sendCommand(v.iframe, 'playVideo');
+      }
+    }
+    setHold(v, outside);
+  }
+}
+
+/** Move a tile right after its offset changed; small changes are below the drift tolerance. */
+export function applyOffsetNow(v) {
+  const now = Date.now();
+  const entries = videos
+    .filter((p) => v.syncGroupId && p.syncGroupId === v.syncGroupId && p !== v)
+    .map((p) => ({ v: p, rec: playerStates.get(p.iframe?.contentWindow) }))
+    .filter((entry) => !getSuspensionReason(entry.rec, now));
+  const leader = pickGroupLeader(entries);
+  const rec = playerStates.get(v.iframe?.contentWindow);
+  if (!leader || !rec || isLikelyLive(leader.rec)) {
+    return;
+  }
+  const elapsed = ((now - leader.rec.lastUpdate) / 1000) * appState.playbackRate;
+  const target = leader.rec.time + elapsed + relativeOffsetSec(v, leader.v);
+  if (!outOfRange(target, rec)) {
+    sendCommand(v.iframe, 'seekTo', [target, true]);
+  }
+}
+
 function reconcileGroup(groupVideos, now) {
   const activeEntries = [];
   const rejoinQueue = [];
@@ -308,7 +468,7 @@ function reconcileGroup(groupVideos, now) {
     activeEntries.push({ v, rec: record, win });
   }
 
-  const leaderEntry = pickLeader(activeEntries);
+  const leaderEntry = pickGroupLeader(activeEntries);
   if (!leaderEntry) {
     for (const v of groupVideos) {
       const suspended = v.iframeLoaded && suspendedPlayers.get(v.iframe?.contentWindow);
@@ -326,10 +486,28 @@ function reconcileGroup(groupVideos, now) {
   const hardToleranceSec = SYNC_SETTINGS.hardToleranceMs / 1000;
   const leaderPlaying = leaderRecord.state === 1;
   const leaderIsLive = isLikelyLive(leaderRecord);
+  setHold(leaderEntry.v, null);
+  const held = new Set();
+  for (const v of groupVideos) {
+    if (v === leaderEntry.v || !v.iframeLoaded) {
+      continue;
+    }
+    if (leaderIsLive) {
+      setHold(v, null);
+    } else if (updateHold(v, playerStates.get(v.iframe?.contentWindow), leaderEntry)) {
+      held.add(v);
+    }
+  }
 
   for (const entry of activeEntries) {
     if (entry.v === leaderEntry.v) {
       // Reset leader's speed if it was previously adjusted as a follower
+      if (speedAdjustedPlayers.has(entry.win)) {
+        restoreRate(entry);
+      }
+      continue;
+    }
+    if (held.has(entry.v)) {
       if (speedAdjustedPlayers.has(entry.win)) {
         restoreRate(entry);
       }
@@ -349,7 +527,7 @@ function reconcileGroup(groupVideos, now) {
       }
       // Exception: if follower has a manual offset, apply it via seekTo once.
       // This lets users align live streams with known delay differences.
-      const offsetSec = (entry.v.offsetMs || 0) / 1000;
+      const offsetSec = relativeOffsetSec(entry.v, leaderEntry.v);
       if (offsetSec !== 0) {
         const expectedTime = leaderRecord.time + offsetSec;
         const drift = record.time - expectedTime;
@@ -360,7 +538,7 @@ function reconcileGroup(groupVideos, now) {
     } else {
       // VOD sync: 3-stage drift correction
       // Apply per-video offset
-      const offsetSec = (entry.v.offsetMs || 0) / 1000;
+      const offsetSec = relativeOffsetSec(entry.v, leaderEntry.v);
       const expectedTime = leaderRecord.time + offsetSec;
       const drift = record.time - expectedTime;
       const absDrift = Math.abs(drift);
@@ -394,7 +572,7 @@ function reconcileGroup(groupVideos, now) {
 
   // Attempt recovery for suspended players in this group
   for (const v of groupVideos) {
-    if (!v.iframeLoaded) {
+    if (!v.iframeLoaded || held.has(v)) {
       continue;
     }
     const win = v.iframe?.contentWindow;
@@ -411,14 +589,14 @@ function reconcileGroup(groupVideos, now) {
     (SYNC_SETTINGS.toleranceMs + SYNC_SETTINGS.rejoinSyncBufferMs) / 1000;
   for (const entry of rejoinQueue) {
     const record = entry.rec;
-    if (!record || typeof record.time !== 'number') {
+    if (held.has(entry.v) || !record || typeof record.time !== 'number') {
       continue;
     }
     // Reset speed on rejoin
     if (speedAdjustedPlayers.has(entry.win)) {
       restoreRate(entry);
     }
-    const offsetSec = (entry.v.offsetMs || 0) / 1000;
+    const offsetSec = relativeOffsetSec(entry.v, leaderEntry.v);
     const expectedTime = leaderRecord.time + offsetSec;
     const drift = record.time - expectedTime;
     if (
@@ -442,7 +620,7 @@ function reconcileGroup(groupVideos, now) {
 
 function groupAwareReconcile() {
   try {
-    if (!videos.length) {
+    if (!videos.length || appState.alignMode) {
       return;
     }
     if (document.hidden) {
@@ -481,7 +659,7 @@ function groupAwareReconcile() {
  */
 function syncAll() {
   const result = { grouped: 0, aligned: 0 };
-  if (!videos.length) {
+  if (!videos.length || appState.alignMode) {
     return result;
   }
   recordProbeAction('sync-all', { tileCount: videos.length });
@@ -518,7 +696,7 @@ function syncAll() {
         activeEntries.push({ v, rec, win });
       }
     }
-    const leader = pickLeader(activeEntries);
+    const leader = pickGroupLeader(activeEntries);
     if (!leader || typeof leader.rec?.time !== 'number') {
       continue;
     }
@@ -530,7 +708,10 @@ function syncAll() {
       if (entry.v === leader.v) {
         continue;
       }
-      const offsetSec = (entry.v.offsetMs || 0) / 1000;
+      const offsetSec = relativeOffsetSec(entry.v, leader.v);
+      if (!liveMode && !entry.v.queue && outOfRange(leader.rec.time + offsetSec, entry.rec)) {
+        continue; // The next cycle holds it.
+      }
       if (!liveMode || offsetSec !== 0) {
         sendCommand(entry.v.iframe, 'seekTo', [leader.rec.time + offsetSec, true]);
       }

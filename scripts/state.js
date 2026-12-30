@@ -81,6 +81,7 @@ export const state = {
   audioFocusVideoId: null, // legacy-compatible video ID
   audioFocusTileId: null,
   audioMode: 'normal', // 'normal' | 'solo' | 'ducking'
+  alignMode: false, // tiles are being lined up by hand; sync is paused
   allMuted: false, // "mute all" overlay; keeps the audio master and volume underneath
   playbackRate: 1, // speed chosen for all tiles; drift correction works around it
 };

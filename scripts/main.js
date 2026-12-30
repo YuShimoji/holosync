@@ -37,7 +37,11 @@ import {
   startSyncLoop,
   setSyncCallbacks,
   isLikelyLive,
+  refreshHolds,
+  seekLinked,
+  applyOffsetNow,
 } from './sync.js';
+import { initAlign } from './align.js';
 import { initShare } from './share.js';
 import { initSearch, initializeApiKey, loadPresets } from './search.js';
 import {
@@ -119,6 +123,7 @@ initPlayer({
   clearAudioFocus: () => setAudioFocus(null),
   createTileControlBar,
   destroyTileControlBar,
+  onOffsetChanged: applyOffsetNow,
 });
 
 function trackPlayerState(win, info) {
@@ -263,7 +268,10 @@ function playAll() {
     tileCount: videos.length,
     pausedCount,
   });
-  videos.forEach((v) => sendCommand(v.iframe, 'playVideo'));
+  refreshHolds();
+  videos
+    .filter((v) => v.hold !== 'before' && v.hold !== 'after')
+    .forEach((v) => sendCommand(v.iframe, 'playVideo'));
 }
 
 function pauseAll() {
@@ -372,6 +380,9 @@ function groupAllTiles(groupId) {
 
 /** Sync now, and say why when there was nothing to align. */
 function syncNow() {
+  if (state.alignMode) {
+    return;
+  }
   const { grouped, aligned } = syncAll();
   if (videos.length < 2) {
     showToast('同期するには、動画が 2 本以上必要です。', { key: 'sync' });
@@ -723,6 +734,7 @@ window.addEventListener('message', (event) => {
 
 setSyncCallbacks({ onRecovery: () => applyAudioFocus() });
 startSyncLoop();
+initAlign();
 
 // ========== Master Seekbar ==========
 
@@ -739,20 +751,17 @@ function formatTime(seconds) {
 
 let _seekDragging = false;
 
+/** The tile the master seek bar follows; a tile waiting for its start is the last choice. */
+function getSeekReference() {
+  const candidates = videos.filter((v) => {
+    const rec = v.iframeLoaded && playerStates.get(v.iframe?.contentWindow);
+    return rec && typeof rec.duration === 'number' && rec.duration > 0;
+  });
+  return candidates.find((v) => !v.hold) || candidates[0] || null;
+}
+
 function getLeaderRecord() {
-  for (const v of videos) {
-    if (!v.iframeLoaded) {
-      continue;
-    }
-    const win = v.iframe?.contentWindow;
-    if (win) {
-      const rec = playerStates.get(win);
-      if (rec && typeof rec.duration === 'number' && rec.duration > 0) {
-        return rec;
-      }
-    }
-  }
-  return null;
+  return playerStates.get(getSeekReference()?.iframe.contentWindow) || null;
 }
 
 // Seekbar/tile-control bar updates run at ~5Hz (200ms) instead of 60fps.
@@ -850,11 +859,9 @@ masterSeekBar.addEventListener('change', () => {
   _seekDragging = false;
   const time = parseFloat(masterSeekBar.value);
   if (Number.isFinite(time)) {
-    for (const v of videos) {
-      if (v.iframeLoaded) {
-        const offsetSec = (v.offsetMs || 0) / 1000;
-        sendCommand(v.iframe, 'seekTo', [time + offsetSec, true]);
-      }
+    const reference = getSeekReference();
+    if (reference) {
+      seekLinked(reference, time);
     }
   }
 });

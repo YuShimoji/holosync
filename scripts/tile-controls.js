@@ -2,9 +2,9 @@
  * @file scripts/tile-controls.js
  * @brief Per-tile playback row: seek, play/pause, volume, time, title and queue.
  */
-import { playerStates, videos, state } from './state.js';
+import { playerStates, state } from './state.js';
 import { sendCommand } from './player.js';
-import { isLikelyLive } from './sync.js';
+import { isLikelyLive, seekAlone, seekLinked } from './sync.js';
 import { icon, setIcon, setLabel } from './icons.js';
 
 // Cache the master volume slider once. updateTileControlBar runs in a tight
@@ -136,7 +136,12 @@ export function createTileControlBar(videoEntry) {
     seekDragging = false;
     const time = parseFloat(seekBar.value);
     if (Number.isFinite(time)) {
-      seekAllTo(time);
+      if (state.alignMode) {
+        // While lining up by hand, each tile moves on its own.
+        seekAlone(videoEntry, time);
+      } else {
+        seekLinked(videoEntry, time);
+      }
     }
   });
 
@@ -229,15 +234,6 @@ export function destroyTileControlBar(videoEntry) {
 }
 
 // --- Internal helpers ---
-
-function seekAllTo(time) {
-  for (const v of videos) {
-    if (v.iframeLoaded) {
-      const offsetSec = (v.offsetMs || 0) / 1000;
-      sendCommand(v.iframe, 'seekTo', [time + offsetSec, true]);
-    }
-  }
-}
 
 function _setMasterVolume(val) {
   const masterVolSlider = getMasterVolumeSlider();

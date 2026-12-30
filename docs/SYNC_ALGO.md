@@ -53,7 +53,7 @@ state === 1 (再生中) の動画のみ候補。
 ### 3.4 drift検出と3段階補正
 
 ```
-drift = followerTime - (leaderTime + followerOffsetSec)
+drift = followerTime - (leaderTime + followerOffsetSec - leaderOffsetSec)
 ```
 
 | 条件 | アクション |
@@ -129,9 +129,12 @@ drift = followerTime - (leaderTime + followerOffsetSec)
 
 ### 3.9 オフセット
 
-各動画に`offsetMs`設定可能。リーダーとの意図的な時間差。
-- offsetMs = +5000: リーダーより5秒先行
-- offsetMs = -5000: リーダーより5秒遅延
+各動画に`offsetMs`設定可能（画面は秒、保存はミリ秒）。同じグループ内で共通の原点からの差で、2本の差 `offset(A) - offset(B)` を使うため、リーダーが替わっても位置関係は変わらない。
+- 差が +5000: 相手より5秒先行 / 差が -5000: 相手より5秒遅延
+
+**同じ瞬間でそろえる** (`scripts/align.js`): 開始時刻の違う動画を手動で同じ場面に合わせ、その差を`offsetMs`として保存し、同じグループに入れる。操作中 (`state.alignMode`) は同期を止め、タイルのシークバーはその動画だけを動かす。YouTube は一時停止中のシーク位置を、移動先の読み込み後にしか返さないため、指示した位置をその場で`playerStates`へ記録する。
+
+**範囲外の待機** (`v.hold`): グループの現在位置が動画の開始前・終了後に当たるタイルは停止して待ち、リーダー候補から外す。範囲内に入っても自動では再生せず、利用者が再生すると合流する（複数プレイヤーの自動再生を避ける）。キュー付きタイルとライブは対象外。
 
 `syncAll()`でもオフセットが考慮される。
 

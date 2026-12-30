@@ -822,6 +822,12 @@ function serializeVideo(v) {
   };
 }
 
+/** Set a tile's offset and show it (stored in ms, shown in seconds). */
+export function setTileOffset(v, offsetMs) {
+  v.offsetMs = offsetMs;
+  v.offsetInputEl.value = String(offsetMs / 1000);
+}
+
 export function persistVideos() {
   const data = videos.map(serializeVideo);
   storageAdapter.setItem('videos', data);
@@ -882,7 +888,10 @@ export function createTile(videoId, options = {}) {
   const flagLive = document.createElement('span');
   flagLive.className = 'tile-flag tile-flag-live';
   flagLive.textContent = 'LIVE';
-  flags.append(flagAudio, flagSync, flagLive);
+  const flagHold = document.createElement('span');
+  flagHold.className = 'tile-flag tile-flag-hold';
+  flagHold.hidden = true;
+  flags.append(flagAudio, flagSync, flagLive, flagHold);
 
   // Top bar: tile management (order, sync group, offset, actions).
   const topbar = document.createElement('div');
@@ -1006,17 +1015,17 @@ export function createTile(videoId, options = {}) {
   // Offset control (Phase 3-3)
   const offsetControl = document.createElement('label');
   offsetControl.className = 'tile-offset-control';
-  offsetControl.title = '同期の基準からのずれ（ミリ秒）。正の値で先行、負の値で遅らせます。';
+  offsetControl.title = '同期グループ内でのずれ（秒）。正の値で先行、負の値で遅らせます。';
   const offsetInput = document.createElement('input');
   offsetInput.type = 'number';
   offsetInput.className = 'tile-offset-input';
-  offsetInput.value = String(options.offsetMs ?? 0);
-  offsetInput.step = '100';
+  offsetInput.value = String((options.offsetMs ?? 0) / 1000);
+  offsetInput.step = '0.1';
   offsetInput.placeholder = '0';
-  offsetInput.setAttribute('aria-label', '同期オフセット（ミリ秒）');
+  offsetInput.setAttribute('aria-label', '同期のずれ（秒）');
   const offsetLabel = document.createElement('span');
   offsetLabel.className = 'tile-offset-label';
-  offsetLabel.textContent = 'ms';
+  offsetLabel.textContent = '秒';
   offsetControl.append(offsetInput, offsetLabel);
 
   // Drag handle (reorder in grid layouts, move in free layout)
@@ -1053,6 +1062,8 @@ export function createTile(videoId, options = {}) {
     tile,
     syncGroupId: initialGroupId,
     offsetMs: options.offsetMs ?? 0,
+    offsetInputEl: offsetInput,
+    hold: null,
     meta: null,
     cellCol: options.cellCol ?? null,
     cellRow: options.cellRow ?? null,
@@ -1113,8 +1124,9 @@ export function createTile(videoId, options = {}) {
   _deps.setupTileDrag(tile, videoEntry, dragHandle);
 
   offsetInput.addEventListener('change', () => {
-    videoEntry.offsetMs = parseInt(offsetInput.value, 10) || 0;
+    setTileOffset(videoEntry, Math.round((parseFloat(offsetInput.value) || 0) * 1000));
     persistVideos();
+    _deps.onOffsetChanged?.(videoEntry);
   });
 
   // iframe src is loaded lazily by the IntersectionObserver

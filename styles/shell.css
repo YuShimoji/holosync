@@ -248,6 +248,74 @@ body.quick-fit-mode #quickFitBtn {
 }
 
 /* Sync status chip: the one always-visible readout of sync health. */
+.align-panel {
+  flex: 1 0 100%;
+  display: grid;
+  gap: 6px;
+  padding: 8px 4px 4px;
+  border-top: 1px solid var(--border);
+}
+.align-panel[hidden] {
+  display: none;
+}
+.align-lead {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+.align-list {
+  display: grid;
+  gap: 4px;
+  max-height: 156px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.align-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.align-name {
+  display: flex;
+  flex: 1 1 180px;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--text-md);
+}
+.align-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.align-time {
+  min-width: 76px;
+  text-align: right;
+}
+.align-nudges {
+  display: flex;
+  gap: 2px;
+}
+.align-nudge {
+  min-width: 38px;
+  height: var(--control-h-sm);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+}
+.align-nudge:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+}
+.align-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .sync-chip {
   display: inline-flex;
   align-items: center;

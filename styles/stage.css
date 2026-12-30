@@ -237,6 +237,10 @@ body.sidebar-collapsed.toolbar-collapsed .grid.layout-dense.dense-mosaic-ready {
   color: #fff;
 }
 
+.tile-flag-hold:not([hidden]) {
+  display: inline-flex;
+}
+
 /* ── Tile top bar: tile management ───────────────────── */
 .tile-topbar {
   position: absolute;
@@ -347,7 +351,7 @@ body.sidebar-collapsed.toolbar-collapsed .grid.layout-dense.dense-mosaic-ready {
   background: var(--overlay-bg);
 }
 .tile-offset-input {
-  width: 52px;
+  width: 64px;
   min-height: 0 !important;
   height: 18px;
   padding: 0 2px !important;

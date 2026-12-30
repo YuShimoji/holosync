@@ -3,7 +3,13 @@
  * @brief Sync status chip (always on) and the sync diagnostics panel (on demand).
  */
 import { videos, playerStates, suspendedPlayers, SYNC_SETTINGS } from './state.js';
-import { getSuspensionReason, pickLeader, getStateLabel, isLikelyLive } from './sync.js';
+import {
+  getSuspensionReason,
+  pickLeader,
+  getStateLabel,
+  isLikelyLive,
+  relativeOffsetSec,
+} from './sync.js';
 import { getLiveProbeSnapshot, renderLiveProbeDebugHtml } from './live-probe.js';
 
 const debugToggle = document.getElementById('debugToggle');
@@ -86,7 +92,7 @@ function readSyncHealth(now) {
     }
     for (const entry of active) {
       if (entry.v !== leader.v && typeof entry.rec?.time === 'number') {
-        const offset = (entry.v.offsetMs || 0) / 1000;
+        const offset = relativeOffsetSec(entry.v, leader.v);
         driftByVideo.set(entry.v, entry.rec.time - leader.rec.time - offset);
       }
     }
