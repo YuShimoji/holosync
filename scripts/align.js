@@ -5,7 +5,7 @@
  */
 import { videos, playerStates, state, SYNC_GROUPS } from './state.js';
 import { sendCommand, applySyncGroupUI, persistVideos, setTileOffset } from './player.js';
-import { seekAlone } from './sync.js';
+import { seekAlone, setHold } from './sync.js';
 import { showToast } from './ui.js';
 import { isDialogOpen } from './dialog.js';
 
@@ -175,7 +175,7 @@ function applyAlign() {
 
 function setTileState(v, groupId, offsetMs) {
   v.syncGroupId = groupId;
-  v.hold = null;
+  setHold(v, null);
   applySyncGroupUI(v.tile, groupId);
   setTileOffset(v, offsetMs);
 }

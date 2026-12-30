@@ -58,7 +58,7 @@ function outOfRange(time, rec) {
 const HOLD_LABEL = { before: '開始前', after: '終了後', ready: '再生で合流' };
 
 /** Mark a tile that has nothing to show at the group's current moment. */
-function setHold(v, hold) {
+export function setHold(v, hold) {
   if ((v.hold || null) === hold) {
     return;
   }

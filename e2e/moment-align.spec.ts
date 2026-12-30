@@ -193,3 +193,19 @@ test('escape leaves the alignment without changing offsets and resumes playback'
     [null, 0, null],
   ]);
 });
+
+test('lining up a waiting tile clears its waiting mark', async ({ page }) => {
+  await open(page, [
+    { id: B, syncGroupId: 'A', offsetMs: -100000 },
+    { id: A, syncGroupId: 'A' },
+  ]);
+  const mark = page.locator('.tile-flag-hold').first();
+  await page.click('#playPauseToggle');
+  await expect(mark).toHaveText('開始前');
+  await page.click('#alignToggle');
+  await seekTile(page, 0, 500);
+  await seekTile(page, 1, 700);
+  await page.click('#alignApply');
+  expect((await tileState(page))[0][2]).toBe(null);
+  await expect(mark).toBeHidden();
+});
