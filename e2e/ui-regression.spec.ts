@@ -288,6 +288,14 @@ test.describe('UI Regression', () => {
     // ライトへ切替
     await page.click('#darkModeToggle');
     await expect(html).toHaveAttribute('data-theme', 'light');
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const { storageAdapter } = await import('/scripts/storage.js');
+          return storageAdapter.getItem('darkMode');
+        })
+      )
+      .toBe(false);
 
     // 再読み込み後も保持される
     await page.reload({ waitUntil: 'load' });

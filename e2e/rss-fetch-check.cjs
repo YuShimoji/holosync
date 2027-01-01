@@ -21,6 +21,15 @@ test('restricts input and constructs YouTube-only requests', async () => {
   const list = await fetchFeed('PL123456789012', stub);
   assert.equal(list.ok, true);
   assert.match(urls[1], /playlist_id=PL123456789012/);
+  assert.deepEqual(parseSource('youtube.com/channel/UC1234567890123456789012/videos'), {
+    type: 'channel_id',
+    value: 'UC1234567890123456789012',
+  });
+  assert.deepEqual(parseSource('https://www.youtube.com/@hololive/streams'), {
+    type: 'handle',
+    value: '@hololive',
+  });
+  assert.throws(() => parseSource('http://www.youtube.com/channel/UC1234567890123456789012'));
   assert.equal((await fetchFeed('https://example.com', stub)).ok, false);
   assert.equal(urls.length, 2);
 });

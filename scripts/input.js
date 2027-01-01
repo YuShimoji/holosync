@@ -7,6 +7,7 @@ import { storageAdapter } from './storage.js';
 import { createTile } from './player.js';
 import { parseYouTubeId, parsePlaylistId, parseStartSeconds } from './youtube-url.js';
 import { fetchPlaylistItems } from './search.js';
+import { parseFeed } from './rss-parser.js';
 import { parseChannelInput, addChannel } from './channel.js';
 import { onVideosChanged } from './fitmode.js';
 import { showToast } from './ui.js';
@@ -100,6 +101,19 @@ async function fetchOEmbed(videoId) {
       thumbUrl: `https://img.youtube.com/vi/${videoId}/default.jpg`,
     };
   }
+}
+
+// ── Playlist RSS Fallback ──────────────────────────────────
+
+async function fetchPlaylistViaRss(playlistId) {
+  if (!window.electronRss?.fetch) {
+    return null;
+  }
+  const response = await window.electronRss.fetch(playlistId);
+  if (!response?.ok) {
+    throw new Error(response?.error || '再生リストを取得できませんでした。');
+  }
+  return parseFeed(response.xml);
 }
 
 // ── YouTube API Search ─────────────────────────────────────
@@ -306,9 +320,10 @@ async function parseAndPreview() {
         action: {
           label: 'このチャンネルを監視',
           onClick: async () => {
-            await addChannel(ch.line);
-            clearNotice();
-            showToast('チャンネル監視に追加しました。');
+            if (await addChannel(ch.line)) {
+              clearNotice();
+              showToast('チャンネル監視に追加しました。');
+            }
           },
         },
       });
@@ -374,31 +389,66 @@ async function parseAndPreview() {
     if (alreadyExpanded || pendingPlaylists.has(plId)) {
       continue;
     }
-    if (!youtubeApiKey) {
+    if (!youtubeApiKey && !window.electronRss?.fetch) {
       showNotice('再生リストの展開には YouTube Data API キーが必要です（設定タブ）。');
       continue;
     }
     pendingPlaylists.add(plId);
     renderPreviewList();
     try {
-      const videoIds = await fetchPlaylistItems(plId);
-      const fetches = videoIds.map(async (vid) => {
-        if (previewMap.has(vid)) {
-          return;
+      let usedRss = false;
+      if (youtubeApiKey) {
+        try {
+          const videoIds = await fetchPlaylistItems(plId);
+          const fetches = videoIds.map(async (vid) => {
+            if (previewMap.has(vid)) {
+              return;
+            }
+            const meta = await fetchOEmbed(vid);
+            const isDuplicate = hasVideo(vid);
+            previewMap.set(vid, {
+              videoId: vid,
+              title: meta.title,
+              author: meta.author,
+              thumbUrl: meta.thumbUrl,
+              checked: !isDuplicate,
+              isDuplicate,
+              playlistId: plId,
+            });
+          });
+          await Promise.allSettled(fetches);
+        } catch (apiErr) {
+          if (!window.electronRss?.fetch) {
+            throw apiErr;
+          }
+          usedRss = true;
         }
-        const meta = await fetchOEmbed(vid);
-        const isDuplicate = hasVideo(vid);
-        previewMap.set(vid, {
-          videoId: vid,
-          title: meta.title,
-          author: meta.author,
-          thumbUrl: meta.thumbUrl,
-          checked: !isDuplicate,
-          isDuplicate,
-          playlistId: plId,
-        });
-      });
-      await Promise.allSettled(fetches);
+      } else {
+        usedRss = true;
+      }
+
+      if (usedRss) {
+        const rssEntries = await fetchPlaylistViaRss(plId);
+        if (!rssEntries?.length) {
+          showNotice('再生リストから動画を取得できませんでした。', { kind: 'error' });
+        } else {
+          for (const item of rssEntries) {
+            if (previewMap.has(item.videoId)) {
+              continue;
+            }
+            const isDuplicate = hasVideo(item.videoId);
+            previewMap.set(item.videoId, {
+              videoId: item.videoId,
+              title: item.title || `ID: ${item.videoId}`,
+              author: item.channelTitle || '',
+              thumbUrl: item.thumbnail,
+              checked: !isDuplicate,
+              isDuplicate,
+              playlistId: plId,
+            });
+          }
+        }
+      }
     } catch (err) {
       showNotice(`再生リストを展開できませんでした: ${err.message}`, { kind: 'error' });
     } finally {
@@ -672,25 +722,34 @@ async function handleDroppedText(text) {
   let added = 0;
   for (const line of lines) {
     const trimmed = line.trim();
-    if (youtubeApiKey) {
-      const plId = parsePlaylistId(trimmed);
-      if (plId) {
-        try {
-          const plVideos = await fetchPlaylistItems(plId);
+    const plId = parsePlaylistId(trimmed);
+    if (plId && (youtubeApiKey || window.electronRss?.fetch)) {
+      try {
+        let plVideos = [];
+        if (youtubeApiKey) {
+          try {
+            plVideos = await fetchPlaylistItems(plId);
+          } catch (_) {
+            if (window.electronRss?.fetch) {
+              const rssEntries = await fetchPlaylistViaRss(plId);
+              plVideos = (rssEntries || []).map((entry) => entry.videoId);
+            }
+          }
+        } else {
+          const rssEntries = await fetchPlaylistViaRss(plId);
+          plVideos = (rssEntries || []).map((entry) => entry.videoId);
+        }
+        if (plVideos.length > 0) {
           for (const vid of plVideos) {
             if (!hasVideo(vid)) {
               createTile(vid);
               added++;
             }
           }
-        } catch (_) {
-          const id = parseYouTubeId(trimmed);
-          if (id && !hasVideo(id)) {
-            createTile(id);
-            added++;
-          }
+          continue;
         }
-        continue;
+      } catch (_) {
+        // Fall through to single video ID extraction below.
       }
     }
     const id = parseYouTubeId(trimmed);

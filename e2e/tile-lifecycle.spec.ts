@@ -296,3 +296,36 @@ test('dialogs take focus, close with Escape from a field and block shortcuts', a
   await expect(page.locator('#shareModal')).not.toHaveClass(/active/);
   await expect(page.locator('.toolbar-more-btn')).toBeFocused();
 });
+
+test('composer expands a playlist via RSS without an API key', async ({ page }) => {
+  const xml = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:yt="http://www.youtube.com/xml/schemas/2015"><entry><yt:videoId>${A}</yt:videoId><yt:channelId>UC1234567890123456789012</yt:channelId><title>RSS Item A</title><author><name>Ch A</name></author></entry><entry><yt:videoId>${B}</yt:videoId><yt:channelId>UC1234567890123456789012</yt:channelId><title>RSS Item B</title><author><name>Ch A</name></author></entry></feed>`;
+  await page.addInitScript((feedXml) => {
+    (window as any).electronRss = { fetch: async () => ({ ok: true, xml: feedXml }) };
+  }, xml);
+  await open(page);
+  await page.fill('#urlAddInput', 'https://www.youtube.com/playlist?list=PL123456789012');
+  await expect(page.locator('.sb-result-card')).toHaveCount(2);
+  await expect(page.locator('#addError')).toBeHidden();
+  await expect(page.locator('.sb-result-title').first()).toHaveText('RSS Item A');
+  await page.click('#urlAddSubmit');
+  await expect(page.locator('.tile')).toHaveCount(2);
+});
+
+test('presets preserve sync groups and offsets', async ({ page }) => {
+  await open(page, [
+    { id: A, syncGroupId: 'A', offsetMs: 0 },
+    { id: B, syncGroupId: 'A', offsetMs: 12500 },
+  ]);
+  await waitForPlayers(page, 2);
+  await page.fill('#presetNameInput', 'Synced Pair');
+  await page.click('#savePresetBtn');
+  await expect(page.locator('.preset-item', { hasText: 'Synced Pair' })).toHaveCount(1);
+
+  await page.click('.toolbar-more-btn');
+  await page.click('#removeAllBtn');
+  await expect(page.locator('.tile')).toHaveCount(0);
+
+  await page.locator('.preset-item', { hasText: 'Synced Pair' }).click();
+  await expect(page.locator('.tile[data-sync-group="A"]')).toHaveCount(2);
+  await expect(page.locator('.tile').nth(1).locator('.tile-offset-input')).toHaveValue('12.5');
+});

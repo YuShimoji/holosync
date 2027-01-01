@@ -7,6 +7,9 @@ function parseSource(input) {
     throw new Error('入力を確認してください。');
   }
   let value = input.trim();
+  if (/^(?:www\.|m\.)?youtube\.com\//i.test(value)) {
+    value = `https://${value}`;
+  }
   if (/^https?:\/\//i.test(value)) {
     let url;
     try {
@@ -25,7 +28,7 @@ function parseSource(input) {
       value = list;
     } else {
       const match = decodeURIComponent(url.pathname).match(
-        /^\/(?:channel\/(UC[\w-]{22})|(@[\p{L}\p{N}_.-]{3,30}))\/?$/u
+        /^\/(?:channel\/(UC[\w-]{22})|(@[\p{L}\p{N}_.-]{3,30}))(?:\/(?:featured|videos|shorts|streams|live|playlists|community|about))?\/?$/u
       );
       if (!match) {
         throw new Error('チャンネルまたは再生リストの URL を入力してください。');

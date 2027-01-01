@@ -57,7 +57,13 @@ async function saveCurrentPreset(name) {
     presetNameInput.focus();
     return;
   }
-  const videoEntries = videos.map((v) => ({ id: v.id, queue: v.queue, queueIndex: v.queueIndex }));
+  const videoEntries = videos.map((v) => ({
+    id: v.id,
+    queue: v.queue,
+    queueIndex: v.queueIndex,
+    syncGroupId: v.syncGroupId ?? null,
+    offsetMs: v.offsetMs ?? 0,
+  }));
   if (videoEntries.length === 0) {
     showToast('保存する動画がありません。先に動画を追加してください。', { kind: 'error' });
     return;

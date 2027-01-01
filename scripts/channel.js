@@ -52,6 +52,8 @@ function loadWatchList() {
 
 function saveWatchList() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(watchList));
+  // Mirror to storageAdapter so history.js suggestions read the same list.
+  void storageAdapter.setItem(STORAGE_KEY, watchList);
 }
 
 function savePollInterval() {
@@ -61,25 +63,40 @@ function savePollInterval() {
 // ── Channel URL Parsing ───────────────────────────────────
 
 /**
- * Parse a YouTube channel URL and return { type, value }.
- * Supported: /channel/UCxxxx, /@handle
- * Returns null if the URL is not a recognised channel URL.
+ * Parse a YouTube channel URL, handle, or channel ID and return { type, value }.
+ * Supported: /channel/UCxxxx, /@handle, UCxxxx, @handle (with optional tab suffix).
+ * Returns null if the input is not a recognised channel reference.
  */
 export function parseChannelInput(input) {
   const trimmed = (input || '').trim();
+  if (!trimmed) {
+    return null;
+  }
 
-  // /channel/UCxxxx
+  // Raw channel ID: UCxxxxxxxxxxxxxxxxxxxxxx
+  if (/^UC[a-zA-Z0-9_-]{22}$/.test(trimmed)) {
+    return { type: 'channelId', value: trimmed };
+  }
+
+  // Raw @handle
+  if (/^@[\p{L}\p{N}_.-]{3,30}$/u.test(trimmed)) {
+    return { type: 'handle', value: trimmed };
+  }
+
+  // /channel/UCxxxx (with optional tab path like /videos, /streams, /live)
   const channelMatch = trimmed.match(
-    /(?:https?:\/\/)?(?:www\.)?youtube\.com\/channel\/(UC[a-zA-Z0-9_-]{22})/
+    /^(?:https?:\/\/)?(?:(?:www|m)\.)?youtube\.com\/channel\/(UC[a-zA-Z0-9_-]{22})(?:\/(?:featured|videos|shorts|streams|live|playlists|community|about))?\/?$/i
   );
   if (channelMatch) {
     return { type: 'channelId', value: channelMatch[1] };
   }
 
-  // /@handle
-  const handleMatch = trimmed.match(/(?:https?:\/\/)?(?:www\.)?youtube\.com\/@([a-zA-Z0-9_.-]+)/);
+  // /@handle (with optional tab path)
+  const handleMatch = trimmed.match(
+    /^(?:https?:\/\/)?(?:(?:www|m)\.)?youtube\.com\/(@[\p{L}\p{N}_.-]{3,30})(?:\/(?:featured|videos|shorts|streams|live|playlists|community|about))?\/?$/iu
+  );
   if (handleMatch) {
-    return { type: 'handle', value: '@' + handleMatch[1] };
+    return { type: 'handle', value: handleMatch[1] };
   }
 
   return null;
@@ -157,14 +174,14 @@ async function fetchLiveStreams(channelId) {
 export async function addChannel(input) {
   if (!youtubeApiKey) {
     showChannelError('チャンネル監視には YouTube Data API キーが必要です（設定タブ）。');
-    return;
+    return false;
   }
   const parsed = parseChannelInput(input);
   if (!parsed) {
     showChannelError(
-      '対応していない URL です。/channel/UCxxx または /@handle を入力してください。'
+      '対応していない形式です。@handle、UC…、またはチャンネル URL を入力してください。'
     );
-    return;
+    return false;
   }
 
   // Resolve channelId and name
@@ -183,13 +200,13 @@ export async function addChannel(input) {
     }
   } catch (err) {
     showChannelError(`チャンネルを確認できませんでした: ${err.message}`);
-    return;
+    return false;
   }
 
   // Duplicate check
   if (watchList.some((ch) => ch.channelId === channelId)) {
     showChannelError('このチャンネルは既に登録されています。');
-    return;
+    return false;
   }
 
   const entry = {
@@ -211,18 +228,36 @@ export async function addChannel(input) {
 
   // Start polling if not running
   ensurePolling();
+  return true;
 }
 
 /**
- * Remove a channel from the watch list.
+ * Remove a channel from the watch list (with undo toast).
  */
 function removeChannel(channelId) {
-  watchList = watchList.filter((ch) => ch.channelId !== channelId);
+  const index = watchList.findIndex((ch) => ch.channelId === channelId);
+  if (index === -1) {
+    return;
+  }
+  const [removed] = watchList.splice(index, 1);
   saveWatchList();
   renderChannelList();
   if (watchList.length === 0) {
     stopPolling();
   }
+  const label = removed.handle || removed.name;
+  showToast(`「${label}」の監視を解除しました。`, {
+    duration: 6000,
+    actionLabel: '元に戻す',
+    onAction: () => {
+      if (!watchList.some((ch) => ch.channelId === removed.channelId)) {
+        watchList.splice(Math.min(index, watchList.length), 0, removed);
+        saveWatchList();
+        renderChannelList();
+        ensurePolling();
+      }
+    },
+  });
 }
 
 /**
@@ -455,7 +490,15 @@ let chPresetSaveBtn = null;
 
 async function saveCurrentChannelPreset() {
   const name = chPresetNameInput?.value.trim();
-  if (!name || watchList.length === 0) {
+  if (!name) {
+    showToast('チャンネルプリセット名を入力してください。', { kind: 'error' });
+    chPresetNameInput?.focus();
+    return;
+  }
+  if (watchList.length === 0) {
+    showToast('保存する監視チャンネルがありません。先にチャンネルを登録してください。', {
+      kind: 'error',
+    });
     return;
   }
   // Store channel entries without transient state
@@ -500,8 +543,20 @@ async function loadChannelPreset(name) {
 }
 
 async function deleteChannelPreset(name) {
+  const presets = await storageAdapter.loadChannelPresets();
+  const removed = presets.find((p) => p.name === name);
   await storageAdapter.deleteChannelPreset(name);
   await renderChannelPresets();
+  if (removed) {
+    showToast(`チャンネルセット「${name}」を削除しました。`, {
+      duration: 6000,
+      actionLabel: '元に戻す',
+      onAction: async () => {
+        await storageAdapter.saveChannelPreset(removed.name, removed.channels);
+        await renderChannelPresets();
+      },
+    });
+  }
 }
 
 async function renderChannelPresets() {
@@ -570,6 +625,9 @@ export function initChannel() {
 
   // Load persisted data
   loadWatchList();
+  if (watchList.length > 0) {
+    void storageAdapter.setItem(STORAGE_KEY, watchList);
+  }
 
   // Render existing list
   renderChannelList();
@@ -583,16 +641,18 @@ export function initChannel() {
 
   // Add channel button
   if (channelAddBtn && channelUrlInput) {
-    channelAddBtn.addEventListener('click', () => {
+    channelAddBtn.addEventListener('click', async () => {
       const val = channelUrlInput.value.trim();
       if (val) {
-        addChannel(val);
-        channelUrlInput.value = '';
+        const added = await addChannel(val);
+        if (added) {
+          channelUrlInput.value = '';
+        }
       }
     });
     // Allow Enter key in input
     channelUrlInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' && !e.isComposing) {
         e.preventDefault();
         channelAddBtn.click();
       }

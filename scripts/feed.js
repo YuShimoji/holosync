@@ -182,6 +182,10 @@ export function initFeed({ createTile, hasVideo, queueVideo }) {
         add.textContent = added ? '追加済み' : '追加';
         add.disabled = added;
         queue.hidden = added;
+        if (!added && queue.disabled) {
+          queue.textContent = 'キューに追加';
+          queue.disabled = false;
+        }
       };
       updateAdded();
       cardUpdates.push(updateAdded);

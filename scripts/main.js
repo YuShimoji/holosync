@@ -496,6 +496,14 @@ async function initializeApp() {
         if (Number.isFinite(gap)) {
           state.cellGap = gap;
           gridEl.style.gap = `${gap}px`;
+          const gridGapInput = document.getElementById('gridGap');
+          const gridGapVal = document.getElementById('gridGapVal');
+          if (gridGapInput) {
+            gridGapInput.value = String(gap);
+          }
+          if (gridGapVal) {
+            gridGapVal.textContent = String(gap);
+          }
         }
       }
 
@@ -843,12 +851,15 @@ function updateMasterSeekbar() {
   scheduleSeekbarUpdate();
 }
 
-masterSeekBar.addEventListener('mousedown', () => {
+const endMasterSeekDrag = () => {
+  _seekDragging = false;
+};
+masterSeekBar.addEventListener('pointerdown', () => {
   _seekDragging = true;
 });
-masterSeekBar.addEventListener('touchstart', () => {
-  _seekDragging = true;
-});
+masterSeekBar.addEventListener('pointerup', endMasterSeekDrag);
+masterSeekBar.addEventListener('pointercancel', endMasterSeekDrag);
+window.addEventListener('pointerup', endMasterSeekDrag);
 masterSeekBar.addEventListener('input', () => {
   const time = parseFloat(masterSeekBar.value);
   if (Number.isFinite(time)) {

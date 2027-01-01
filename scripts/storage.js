@@ -387,6 +387,8 @@ class StorageAdapter {
             id: entry.id,
             queue: entry.queue ? [...entry.queue] : null,
             queueIndex: entry.queue ? entry.queueIndex : 0,
+            syncGroupId: entry.syncGroupId ?? null,
+            offsetMs: Number.isFinite(entry.offsetMs) ? entry.offsetMs : 0,
           }
     );
     const presets = (await this.getItem('presets')) || [];

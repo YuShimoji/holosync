@@ -121,9 +121,15 @@ export function createTileControlBar(videoEntry) {
     _setMasterVolume(parseInt(e.target.value, 10));
   });
 
+  const endTileSeekDrag = () => {
+    seekDragging = false;
+  };
   seekBar.addEventListener('pointerdown', () => {
     seekDragging = true;
+    window.addEventListener('pointerup', endTileSeekDrag, { once: true });
+    window.addEventListener('pointercancel', endTileSeekDrag, { once: true });
   });
+  seekBar.addEventListener('blur', endTileSeekDrag);
   seekBar.addEventListener('input', (e) => {
     e.stopPropagation();
     const time = parseFloat(seekBar.value);
